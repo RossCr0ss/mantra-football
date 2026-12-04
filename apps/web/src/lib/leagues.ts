@@ -39,6 +39,11 @@ export interface FotMobLeague {
    */
   fotmobSeasonId?: string;
   fotmobPrevSeasonId?: string;
+  /**
+   * ESPN league slug (`lib/espn.ts`): the fallback source of the schedule when FotMob's `www` API is blocked. Leagues ESPN
+   * does not cover (Ukraine) have none.
+   */
+  espnSlug?: string;
   /** Accumulated yellow cards that trigger a one-match ban in this league. Default 5 (see `suspensionRules.ts`). */
   yellowCardBanThreshold?: number;
 }
@@ -54,6 +59,7 @@ export const LEAGUES: FotMobLeague[] = [
     logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/47.png',
     mantraTournamentId: 2,
     sofascoreTournamentId: 17,
+    espnSlug: 'eng.1',
     fotmobSeasonId: '36781',
     fotmobPrevSeasonId: '27110',
   },
@@ -67,6 +73,7 @@ export const LEAGUES: FotMobLeague[] = [
     logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/55.png',
     mantraTournamentId: 1,
     sofascoreTournamentId: 23,
+    espnSlug: 'ita.1',
     fotmobSeasonId: '36072',
     fotmobPrevSeasonId: '27044',
   },
@@ -80,6 +87,7 @@ export const LEAGUES: FotMobLeague[] = [
     logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/40.png',
     mantraTournamentId: 13,
     sofascoreTournamentId: 38,
+    espnSlug: 'bel.1',
     fotmobSeasonId: '37803',
     fotmobPrevSeasonId: '27152',
   },
@@ -111,5 +119,6 @@ export const LEAGUES: FotMobLeague[] = [
     logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/87.png',
     mantraTournamentId: 5,
     sofascoreTournamentId: 8,
+    espnSlug: 'esp.1',
   },
 ];

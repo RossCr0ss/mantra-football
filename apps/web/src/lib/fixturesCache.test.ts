@@ -8,8 +8,10 @@ const col = {
 };
 vi.mock('./mongodb', () => ({ getDb: async () => ({ collection: () => col }) })); // no MONGODB_URI needed
 vi.mock('./fotmob', () => ({ fetchLeagueData: vi.fn() }));
+vi.mock('./espn', () => ({ fetchEspnLeagueData: vi.fn() }));   // never the real network in unit tests
 
 import { fetchLeagueData } from './fotmob';
+import { fetchEspnLeagueData } from './espn';
 import { buildTeamFixtures, getLeagueFixturesCached } from './fixturesCache';
 import { MIN_FORCE_REFRESH_MS } from './mongoCache';
 import { makeMatch } from './testUtils';
@@ -54,7 +56,9 @@ describe('getLeagueFixturesCached', () => {
     currentRound: '7',
   });
 
-  beforeEach(() => { doc = null; vi.clearAllMocks(); });
+  const espnMock = vi.mocked(fetchEspnLeagueData);
+
+  beforeEach(() => { doc = null; vi.clearAllMocks(); espnMock.mockRejectedValue(new Error('ESPN down')); });
 
   it('fetches on a miss, stores a Mongo-safe doc and returns a Map of table positions with cachedAt', async () => {
     fetchMock.mockResolvedValue(league());
@@ -101,5 +105,47 @@ describe('getLeagueFixturesCached', () => {
     doc!.cachedAt = new Date(Date.now() - 24 * 3_600_000);            // older than staleMs
     fetchMock.mockRejectedValue(new Error('down'));
     expect((await getLeagueFixturesCached(47)).matches).toHaveLength(1);
+  });
+  describe('ESPN fallback', () => {
+    const espnLeague = () => ({
+      tablePositions: new Map([[1, 2], [2, 1]]),
+      matches: [makeMatch({ matchId: 'espn-1', homeId: 1, awayId: 2 }), makeMatch({ matchId: 'espn-2', homeId: 2, awayId: 1 })],
+      currentRound: '14',
+    });
+
+    it('uses ESPN when FotMob is blocked, and records the source', async () => {
+      fetchMock.mockRejectedValue(new Error('FotMob 401'));
+      espnMock.mockResolvedValue(espnLeague());
+      const r = await getLeagueFixturesCached(47);                     // 47 has an espnSlug
+      expect(r.matches.map((m) => m.matchId)).toEqual(['espn-1', 'espn-2']);
+      expect(r.currentRound).toBe('14');
+      expect((doc!.data as { source: string }).source).toBe('espn');
+      expect(espnMock).toHaveBeenCalledWith('eng.1', expect.any(Array));
+    });
+
+    it('also falls back when FotMob answers with an empty league', async () => {
+      fetchMock.mockResolvedValue({ tablePositions: new Map(), matches: [], currentRound: null });
+      espnMock.mockResolvedValue(espnLeague());
+      expect((await getLeagueFixturesCached(55)).matches).toHaveLength(2);
+      expect(espnMock).toHaveBeenCalledWith('ita.1', expect.any(Array));
+    });
+
+    it('prefers FotMob and does not touch ESPN when FotMob works', async () => {
+      fetchMock.mockResolvedValue(league());
+      await getLeagueFixturesCached(47);
+      expect(espnMock).not.toHaveBeenCalled();
+      expect((doc!.data as { source: string }).source).toBe('fotmob');
+    });
+
+    it('does not use ESPN for a league without a slug (Ukraine) and returns an empty result', async () => {
+      fetchMock.mockRejectedValue(new Error('FotMob 401'));
+      expect(await getLeagueFixturesCached(441)).toEqual({ matches: [], tablePositions: new Map(), currentRound: null, cachedAt: null });
+      expect(espnMock).not.toHaveBeenCalled();
+    });
+
+    it('returns an empty result when FotMob and ESPN both fail and nothing is cached', async () => {
+      fetchMock.mockRejectedValue(new Error('FotMob 401'));
+      expect((await getLeagueFixturesCached(47)).matches).toEqual([]);
+    });
   });
 });

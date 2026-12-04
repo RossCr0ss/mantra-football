@@ -61,7 +61,7 @@ Open `apps/web/src/lib/leagues.ts` and add to the `LEAGUES` array:
   secondaryColor: '#000000',
   logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/130.png',
   mantraTournamentId: 3,       // mantrafootball.org tournament id — see docs/mantrafootball-api.md
-  // optional: sofascoreTournamentId (+ a snapshot file in src/data, see docs/sofascore.md), yellowCardBanThreshold: 4 (default 5); suspensionSource: 'upl' (official ban list, Ukraine only) — see docs/player-availability.md
+  // optional: espnSlug ('eng.1' — schedule fallback while FotMob's www API is blocked, docs/espn.md), sofascoreTournamentId (+ a snapshot file in src/data, see docs/sofascore.md), yellowCardBanThreshold: 4 (default 5); suspensionSource: 'upl' (official ban list, Ukraine only) — see docs/player-availability.md
 },
 ```
 

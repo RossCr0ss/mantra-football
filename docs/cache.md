@@ -34,7 +34,7 @@ MongoDB is already running for squad persistence. Adding Redis would increase in
 
 ## Fixtures cache (`fixturesCache.ts`)
 
-`getLeagueFixturesCached(leagueId, { forceRefresh })` is a thin wrapper over `withCache` (collection **`fixtures_league`**, `CACHE_TTL.FIXTURES`) — it has no cache logic of its own, so SWR, stale-on-failure and the forced-refresh throttle behave exactly as above. Mongo cannot store a `Map`, so the stored document is `{ leagueId, cachedAt, data: { tablePositions: Record<string, number>, matches, currentRound } }` and the wrapper converts back to a `Map`. If FotMob fails and nothing is cached it returns an empty result (never throws); an empty FotMob answer is never stored.
+`getLeagueFixturesCached(leagueId, { forceRefresh })` is a thin wrapper over `withCache` (collection **`fixtures_league`**, `CACHE_TTL.FIXTURES`) — it has no cache logic of its own, so SWR, stale-on-failure and the forced-refresh throttle behave exactly as above. Mongo cannot store a `Map`, so the stored document is `{ leagueId, cachedAt, data: { tablePositions: Record<string, number>, matches, currentRound } }` and the wrapper converts back to a `Map`. FotMob is tried first, then ESPN (`lib/espn.ts`, `docs/espn.md`) for leagues with an `espnSlug`; the document records `source` (`'fotmob'` | `'espn'`). If both fail and nothing is cached it returns an empty result (never throws); an empty answer is never stored.
 
 > The older `fixtures_cache` collection (top-level `matches`/`tablePositions`) is no longer read. It can be dropped: `db.fixtures_cache.drop()`.
 

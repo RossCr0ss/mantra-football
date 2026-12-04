@@ -1,4 +1,7 @@
 import { fetchLeagueData } from './fotmob';
+import { fetchEspnLeagueData } from './espn';
+import { LEAGUES } from './leagues';
+import { getDb } from './mongodb';
 import { CACHE_TTL, withCache, getCachedAt } from './mongoCache';
 import type { LeagueMatch, TeamFixture } from './fotmob';
 
@@ -10,13 +13,49 @@ interface LeagueFixtureData {
   tablePositions: Record<string, number>;
   matches: LeagueMatch[];
   currentRound: string | null;
+  /** Where the schedule came from; FotMob when the field is missing (older documents). */
+  source?: 'fotmob' | 'espn';
+}
+
+/**
+ * Clubs with their FotMob ids, from what we already hold: the squads and the previously cached schedule. ESPN teams are
+ * matched to them by name. Synthetic (negative) ids of earlier ESPN-only teams are not FotMob ids and are skipped.
+ */
+async function knownClubs(leagueId: number): Promise<{ id: number; name: string }[]> {
+  const db = await getDb();
+  const [squad, cached] = await Promise.all([
+    db.collection<{ players?: { teamId: number; teamName: string }[] }>('squads').findOne({ leagueId }),
+    db.collection<{ data?: LeagueFixtureData }>(FIXTURES_COLLECTION).findOne({ leagueId }),
+  ]);
+  const clubs = new Map<number, string>();
+  for (const p of squad?.players ?? []) clubs.set(p.teamId, p.teamName);
+  for (const m of cached?.data?.matches ?? []) {
+    for (const t of [m.homeTeam, m.awayTeam]) if (t.id > 0 && !clubs.has(t.id)) clubs.set(t.id, t.name);
+  }
+  return Array.from(clubs, ([id, name]) => ({ id, name }));
+}
+
+/** FotMob first; when it is blocked or empty, the league's ESPN schedule (if the league has one). */
+async function fetchLeagueDataWithFallback(leagueId: number): Promise<LeagueFixtureData> {
+  try {
+    const { tablePositions, matches, currentRound } = await fetchLeagueData(leagueId);
+    // fetchLeagueData returns empty data on HTTP errors — don't let that overwrite/seed the cache.
+    if (matches.length === 0 && tablePositions.size === 0) throw new Error('FotMob returned no league data');
+    return { tablePositions: positionsToRecord(tablePositions), matches, currentRound, source: 'fotmob' };
+  } catch (fotmobError) {
+    const slug = LEAGUES.find((l) => l.id === leagueId)?.espnSlug;
+    if (!slug) throw fotmobError;
+    const { tablePositions, matches, currentRound } = await fetchEspnLeagueData(slug, await knownClubs(leagueId));
+    return { tablePositions: positionsToRecord(tablePositions), matches, currentRound, source: 'espn' };
+  }
 }
 
 /**
  * Returns all league matches + table positions through the shared SWR cache (`withCache`,
  * `CACHE_TTL.FIXTURES`): fresh → served; stale → served + background refresh; too old → fetched.
- * `forceRefresh` is throttled by `withCache` (MIN_FORCE_REFRESH_MS). If FotMob fails and nothing is
- * cached, an empty result is returned instead of throwing; an empty FotMob answer is never cached.
+ * `forceRefresh` is throttled by `withCache` (MIN_FORCE_REFRESH_MS). FotMob is tried first, then ESPN (`lib/espn.ts`) for
+ * leagues that have an `espnSlug`. If both fail and nothing is cached, an empty result is returned instead of throwing;
+ * an empty answer is never cached.
  */
 export async function getLeagueFixturesCached(
   leagueId: number,
@@ -33,12 +72,7 @@ export async function getLeagueFixturesCached(
       FIXTURES_COLLECTION,
       { leagueId },
       CACHE_TTL.FIXTURES,
-      async () => {
-        const { tablePositions, matches, currentRound } = await fetchLeagueData(leagueId);
-        // fetchLeagueData returns empty data on HTTP errors — don't let that overwrite/seed the cache.
-        if (matches.length === 0 && tablePositions.size === 0) throw new Error('FotMob returned no league data');
-        return { tablePositions: positionsToRecord(tablePositions), matches, currentRound };
-      },
+      () => fetchLeagueDataWithFallback(leagueId),
       { forceRefresh },
     );
   } catch {
