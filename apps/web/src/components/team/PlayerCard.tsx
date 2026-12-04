@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Image from 'next/image';
 import type { SquadPlayer, MantraPosition, PositionGroup, LineupStatus } from '@/types/squad';
 import { isReturningToday, isShownHealed } from '@/lib/injuryDate';
+import { FormStrip } from '@/components/analytics/FormWidgets';
 import type { PlayerInjuryInfo, PlayerRecentMatch, PlayerSeasonStats } from '@/lib/fotmob';
 import { MANTRA_POSITIONS, MANTRA_POSITION_COLOR, type MantraPositionDef } from '@/lib/mantraPositions';
 import { POSITION_RING, effectivePositionGroup } from '@/lib/positionGroups';
@@ -159,32 +160,35 @@ export function PlayerCard({
         )}
       </div>
 
-      {/* Recent form */}
+      {/* Recent form — minutes/starts dots when the player's own data is known (Sofascore sync / FotMob), else the team's
+          W/D/L results, coloured exactly like the Analytics tab, so the card never looks empty. */}
       {form && (
         <div className="flex items-center justify-between gap-1">
-          <div className="flex gap-0.5">
-            {Array.from({ length: 5 }).map((_, i) => {
-              const m = form.matches[form.matches.length - 5 + i];
-              if (!m) return <span key={i} className="h-2 w-2 rounded-full bg-gray-800" />;
-              return (
-                <span
-                  key={i}
-                  title={m.minutesPlayed === null
-                    ? `vs ${m.opponentName} · ${m.result ?? '?'} (no player data — use Sync Sofascore)`
-                    : `vs ${m.opponentName} · ${m.minutesPlayed}'`}
-                  className={`h-2 w-2 rounded-full ${m.started ? (m.minutesPlayed ?? 0) >= 60 ? 'bg-green-500' : 'bg-yellow-500' : 'bg-gray-600'}`}
-                />
-              );
-            })}
-          </div>
+          {form.matches.length > 0 && form.matches.every((m) => m.minutesPlayed === null) ? (
+            <FormStrip matches={form.matches} loading={false} size="sm" />
+          ) : (
+            <div className="flex gap-0.5">
+              {Array.from({ length: 5 }).map((_, i) => {
+                const m = form.matches[form.matches.length - 5 + i];
+                if (!m) return <span key={i} className="h-2 w-2 rounded-full bg-gray-800" />;
+                return (
+                  <span
+                    key={i}
+                    title={`vs ${m.opponentName} · ${m.minutesPlayed ?? 0}'`}
+                    className={`h-2 w-2 rounded-full ${m.started ? (m.minutesPlayed ?? 0) >= 60 ? 'bg-green-500' : 'bg-yellow-500' : 'bg-gray-600'}`}
+                  />
+                );
+              })}
+            </div>
+          )}
           <span className="text-[10px] text-gray-600">
             {form.matches.length === 0
               ? 'No recent data'
               : form.matches.every((m) => m.minutesPlayed === null)
-                ? 'team results only'
-              : player.positionGroup === 'GK'
-                ? `${form.cleanSheetsRecent}/${form.matches.length} CS`
-                : `${form.goalsRecent}g ${form.assistsRecent}a`}
+                ? 'team results · Sync Sofascore for minutes'
+                : player.positionGroup === 'GK'
+                  ? `${form.cleanSheetsRecent}/${form.matches.length} CS`
+                  : `${form.goalsRecent}g ${form.assistsRecent}a`}
           </span>
         </div>
       )}
