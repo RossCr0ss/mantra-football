@@ -32,6 +32,13 @@ export interface FotMobLeague {
   sofascoreRatings?: boolean;
   /** Fallback Sofascore season id for the sync button when the `seasons` endpoint can't be read (changes every season). */
   sofascoreSeasonId?: number;
+  /**
+   * Last known FotMob season ids (current / previous), used only when the live lookup and the cache have none — FotMob's
+   * `www` API can be blocked, and without a season id the analytics page has no stats at all. They change every season:
+   * refresh them when a new season starts (the `primarySeasonId` of any team in `www.fotmob.com/api/data/teams`).
+   */
+  fotmobSeasonId?: string;
+  fotmobPrevSeasonId?: string;
   /** Accumulated yellow cards that trigger a one-match ban in this league. Default 5 (see `suspensionRules.ts`). */
   yellowCardBanThreshold?: number;
 }
@@ -47,6 +54,8 @@ export const LEAGUES: FotMobLeague[] = [
     logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/47.png',
     mantraTournamentId: 2,
     sofascoreTournamentId: 17,
+    fotmobSeasonId: '36781',
+    fotmobPrevSeasonId: '27110',
   },
   {
     id: 55,
@@ -58,6 +67,8 @@ export const LEAGUES: FotMobLeague[] = [
     logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/55.png',
     mantraTournamentId: 1,
     sofascoreTournamentId: 23,
+    fotmobSeasonId: '36072',
+    fotmobPrevSeasonId: '27044',
   },
   {
     id: 40,
@@ -69,6 +80,8 @@ export const LEAGUES: FotMobLeague[] = [
     logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/40.png',
     mantraTournamentId: 13,
     sofascoreTournamentId: 38,
+    fotmobSeasonId: '37803',
+    fotmobPrevSeasonId: '27152',
   },
   {
     id: 441,
@@ -81,6 +94,8 @@ export const LEAGUES: FotMobLeague[] = [
     mantraTournamentId: 15,
     suspensionSource: 'upl',
     sofascoreTournamentId: 218,
+    fotmobSeasonId: '43049',
+    fotmobPrevSeasonId: '27187',
     sofascoreRatings: true,
     sofascoreSeasonId: 97214, // 26/27
     // upl.ua lists players with 4 yellows and no red as banned for 1 match (Chekh, Perduta, Da Silva — Dec 2026).

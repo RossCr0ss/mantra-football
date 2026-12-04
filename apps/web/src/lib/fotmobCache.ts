@@ -17,6 +17,7 @@
  *   fotmob_all_stats       { leagueId, seasonId, data: AllStatEntry[], cachedAt }
  */
 
+import { LEAGUES } from './leagues';
 import {
   fetchLeagueTeams,
   fetchTeamPlayers,
@@ -131,32 +132,36 @@ export async function getLeagueRatingStatsCached(
 
 // ─── Primary season ID ────────────────────────────────────────────────────────
 
-export function getLeagueSeasonIdCached(
+// Both season lookups fall back to the ids pinned in leagues.ts when the live fetch and the cache have nothing (FotMob's
+// www API answering 401, or a cache doc that was overwritten with null): no season id = no stats on the analytics page.
+export async function getLeagueSeasonIdCached(
   leagueId: number,
   opts?: Opts,
 ): Promise<string | null> {
-  return withCache(
+  const id = await withCache<string | null>(
     'fotmob_season',
     { leagueId },
     CACHE_TTL.SEASON,
     () => fetchLeagueSeasonId(leagueId),
     opts,
-  );
+  ).catch(() => null);
+  return id ?? LEAGUES.find((l) => l.id === leagueId)?.fotmobSeasonId ?? null;
 }
 
 // Previous season's tournamentId never changes once the current season is under
 // way, so it's safe to reuse the same long TTL as the current-season id.
-export function getLeaguePreviousSeasonIdCached(
+export async function getLeaguePreviousSeasonIdCached(
   leagueId: number,
   opts?: Opts,
 ): Promise<string | null> {
-  return withCache(
+  const id = await withCache<string | null>(
     'fotmob_prev_season',
     { leagueId },
     CACHE_TTL.SEASON,
     () => fetchLeaguePreviousSeasonId(leagueId),
     opts,
-  );
+  ).catch(() => null);
+  return id ?? LEAGUES.find((l) => l.id === leagueId)?.fotmobPrevSeasonId ?? null;
 }
 
 // ─── Match odds ───────────────────────────────────────────────────────────────
