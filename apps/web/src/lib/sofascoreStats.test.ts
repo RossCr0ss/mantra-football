@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SofascoreMatch, SofascorePlayerRow } from './sofascore';
-import { enrichFormWithSofascore, linkSofascoreToSquad, mergeSofascoreMatches, sofascoreSeasonStats } from './sofascoreStats';
-import { makeForm } from './testUtils';
+import { formFromSofascore, linkSofascoreToSquad, mergeSofascoreMatches, sofascoreSeasonStats } from './sofascoreStats';
 
 const row = (over: Partial<SofascorePlayerRow> & { playerId: number; name: string; teamId: number }): SofascorePlayerRow => ({
   position: 'M', birthDate: null, started: true, minutes: 90, rating: 7, goals: 0, assists: 0, ...over,
@@ -64,27 +63,33 @@ describe('sofascoreSeasonStats', () => {
   });
 });
 
-describe('enrichFormWithSofascore', () => {
+describe('formFromSofascore', () => {
   const links = linkSofascoreToSquad(MATCHES, SQUAD);
-  const iso = (t: number) => new Date(t * 1000).toISOString();
 
-  it('fills minutes / rating / start from the matching Sofascore match (matched by date, not names)', () => {
-    const form = [makeForm({ date: iso(T0 + 3600) }), makeForm({ date: iso(T0 + 7 * day) })];
-    const out = enrichFormWithSofascore(form, links.get(101)!);
-    expect(out.map((m) => m.rating)).toEqual([6, 8]);
-    expect(out.every((m) => m.started && m.minutesPlayed === 90)).toBe(true);
+  it("builds the player's recent matches from Sofascore alone, oldest first, from the player's side", () => {
+    const f = formFromSofascore(links.get(101)!, 441);
+    expect(f.map((m) => m.matchId)).toEqual(['1', '2']);
+    expect(f[0]).toMatchObject({
+      opponentName: 'FC Kryvbas Kryvyi Rih', isHome: true, result: 'W', goalsFor: 1, goalsAgainst: 0,
+      minutesPlayed: 90, rating: 6, started: true, leagueId: 441,
+    });
+    expect(f.map((m) => m.rating)).toEqual([6, 8]);
   });
 
-  it('marks an unused substitute as not played, and a player missing from the squad list too', () => {
-    const [m] = enrichFormWithSofascore([makeForm({ date: iso(T0 + 7 * day) })], links.get(102)!);
-    expect(m).toMatchObject({ minutesPlayed: 0, started: false, rating: null });
-    const [m2] = enrichFormWithSofascore([makeForm({ date: iso(T0) })], links.get(102)!);
-    expect(m2).toMatchObject({ minutesPlayed: 0, started: false, rating: null }); // not in match 1's list
+  it('keeps only the last 5, and flips score/opponent for an away player', () => {
+    const f = formFromSofascore(links.get(103)!, 441);
+    expect(f).toHaveLength(2); // the team played both matches; he is only in the first squad list
+    expect(f[0]).toMatchObject({ isHome: false, result: 'L', goalsFor: 0, goalsAgainst: 1, opponentName: 'Zoria Luhansk', rating: 7.4 });
+    expect(f[1]).toMatchObject({ minutesPlayed: 0, started: false, rating: null });
+    const many = Array.from({ length: 8 }, (_, i) => match(10 + i, T0 + i * day, [row({ playerId: 1, name: 'Anderson Jordan', teamId: 10 })]));
+    const l = linkSofascoreToSquad(many, [SQUAD[0]]).get(101)!;
+    expect(formFromSofascore(l, 441).map((m) => m.matchId)).toEqual(['13', '14', '15', '16', '17']);
   });
 
-  it('leaves a match that was never imported untouched', () => {
-    const f = makeForm({ date: iso(T0 + 30 * day), rating: null, minutesPlayed: null });
-    expect(enrichFormWithSofascore([f], links.get(101)!)).toEqual([f]);
+  it('counts a match where the player is not in the squad list (or an unused sub) as not played', () => {
+    const f = formFromSofascore(links.get(102)!, 441);
+    expect(f).toHaveLength(2);
+    expect(f.every((m) => m.minutesPlayed === 0 && !m.started && m.rating === null)).toBe(true);
   });
 });
 

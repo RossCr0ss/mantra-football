@@ -49,10 +49,11 @@ Endpoint facts (from a real HAR, fixture `lib/__fixtures__/sofascore-event-16413
   coverage ≥ 0.85, else a unique shared surname (≥ 0.9) when no squad teammate shares it. Ambiguous → not linked (no data beats wrong data).
 - **Season rating** (`getSquadSeasonStats`): mean of rated appearances replaces FotMob's `rating` (and fills missing matches/minutes). Used by the
   analytics and tour pages. There is no prior-season Sofascore data, so the early-season prior stays FotMob (empty for Ukraine).
-- **Form** (`getLeagueForm`, used by `/api/leagues/[id]/form` and the My Team page): the team's last 5 FotMob league matches, enriched with the
-  player's minutes / rating / started / goals / assists from the Sofascore match on the same date (±36 h, same team — names never matter).
-  A match in the import where the player is not listed = did not play; a match not imported yet is left empty. Feeds tour `formRating` and
-  the suggested Start %.
+- **Form** (`getLeagueForm`, used by `/api/leagues/[id]/form` and the My Team page): built **entirely from the imported Sofascore matches**
+  (`formFromSofascore`): the team's last 5 league matches with score, opponent and the player's minutes / rating / started / goals / assists.
+  FotMob's fixtures (`www` → 401) and per-player `playerData` (Turnstile) are unusable for this league, so there is nothing to merge with. A match
+  whose squad list lacks the player = did not play (0 min). Card flags are not imported. A player Sofascore can't be linked to falls back to the
+  FotMob team results. Feeds tour `formRating` and the suggested Start %.
 - Any failure (no import, Mongo error, unlinked player) falls back silently to the FotMob behaviour.
 
 Tests: `lib/sofascore.test.ts` (real fixture), `lib/sofascoreStats.test.ts`, `lib/sofascoreSync.test.ts` (mocked fetch). Not verified live: the browser→Sofascore call from our origin (needs a real browser).

@@ -1,5 +1,6 @@
 import { getLeagueFixturesCached } from '@/lib/fixturesCache';
-import { enrichLeagueFormWithSofascore, usesSofascore } from '@/lib/sofascoreStore';
+import { getSofascoreLinks, usesSofascore } from '@/lib/sofascoreStore';
+import { formFromSofascore } from '@/lib/sofascoreStats';
 import type { LeagueMatch, PlayerRecentMatch } from '@/lib/fotmob';
 import type { SquadPlayer } from '@/types/squad';
 
@@ -44,24 +45,33 @@ export function teamResultsWindow(finishedDesc: LeagueMatch[], teamId: number, l
 }
 
 /**
- * Form of every squad player from the cached league fixtures (no per-player FotMob calls). For leagues that use
- * Sofascore (Ukraine) the entries are enriched with imported minutes / ratings / starts.
+ * Form of every squad player. Leagues that use Sofascore (Ukraine) get it entirely from the imported Sofascore matches
+ * (FotMob's fixtures are blocked for them); a player Sofascore can't be linked to, and every other league, uses the cached
+ * league fixtures (team results; player fields stay empty — no per-player FotMob calls here).
  */
 export async function getLeagueForm(
   leagueId: number,
   players: Pick<SquadPlayer, 'id' | 'name' | 'teamId' | 'teamName'>[],
   opts: { forceRefresh?: boolean } = {},
 ): Promise<Record<string, PlayerRecentMatch[]>> {
+  const links = usesSofascore(leagueId) ? await getSofascoreLinks(leagueId, players) : new Map();
+  const form: Record<string, PlayerRecentMatch[]> = {};
+  const rest = players.filter((p) => {
+    const linked = links.get(p.id);
+    if (linked) form[String(p.id)] = formFromSofascore(linked, leagueId);
+    return !linked;
+  });
+  if (rest.length === 0) return form;
+
   const { matches } = await getLeagueFixturesCached(leagueId, opts);
   const finishedDesc = matches
     .filter((m) => m.finished && m.date)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
   const byTeam = new Map<number, PlayerRecentMatch[]>();
-  const form: Record<string, PlayerRecentMatch[]> = {};
-  for (const p of players) {
+  for (const p of rest) {
     if (!byTeam.has(p.teamId)) byTeam.set(p.teamId, teamResultsWindow(finishedDesc, p.teamId, leagueId));
     form[String(p.id)] = byTeam.get(p.teamId)!;
   }
-  return usesSofascore(leagueId) ? enrichLeagueFormWithSofascore(leagueId, players, form) : form;
+  return form;
 }

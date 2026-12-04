@@ -2,10 +2,9 @@ import { getDb } from '@/lib/mongodb';
 import { LEAGUES } from '@/lib/leagues';
 import type { SofascoreMatch } from '@/lib/sofascore';
 import {
-  linkSofascoreToSquad, sofascoreSeasonStats, enrichFormWithSofascore, mergeSofascoreMatches,
+  linkSofascoreToSquad, sofascoreSeasonStats, mergeSofascoreMatches,
   type LinkedPlayer, type SquadRef, type SofascoreSeasonStats,
 } from '@/lib/sofascoreStats';
-import type { PlayerRecentMatch } from '@/lib/fotmob';
 import { getBundledSofascoreMatches } from '@/lib/sofascoreSnapshot';
 
 /**
@@ -78,19 +77,4 @@ export async function getSofascoreLinks(leagueId: number, players: SquadRef[]): 
 
 export async function getSofascoreSeasonStats(leagueId: number, players: SquadRef[]): Promise<Map<number, SofascoreSeasonStats>> {
   return sofascoreSeasonStats(await getSofascoreLinks(leagueId, players));
-}
-
-/** Enriches `formById` (player id → FotMob-shaped form entries) with Sofascore minutes/ratings where linked. */
-export async function enrichLeagueFormWithSofascore(
-  leagueId: number,
-  players: SquadRef[],
-  formById: Record<string, PlayerRecentMatch[]>,
-): Promise<Record<string, PlayerRecentMatch[]>> {
-  const links = await getSofascoreLinks(leagueId, players);
-  if (links.size === 0) return formById;
-  const out: Record<string, PlayerRecentMatch[]> = { ...formById };
-  links.forEach((linked, id) => {
-    if (out[String(id)]) out[String(id)] = enrichFormWithSofascore(out[String(id)], linked);
-  });
-  return out;
 }

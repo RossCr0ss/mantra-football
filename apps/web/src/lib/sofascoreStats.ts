@@ -101,29 +101,37 @@ export function sofascoreSeasonStats(linked: Map<number, LinkedPlayer>): Map<num
   return out;
 }
 
-/** A Sofascore match is "the same match" as a FotMob one when the same team plays within this window. */
-const SAME_MATCH_WINDOW_MS = 36 * 3_600_000;
-
 /**
- * Fills minutes / rating / started / goals / assists of a player's FotMob form entries from Sofascore. A match found
- * in the import where the player is not in the squad list counts as "did not play" (0 min); a match that was never
- * imported (the import is a snapshot) is left untouched. Entries are matched by team + date, so FotMob/Sofascore
- * team naming never matters here.
+ * The player's last `limit` league matches (oldest first, newest rightmost in the UI) built entirely from the imported
+ * Sofascore matches: score, opponent, minutes, rating, started, goals, assists. FotMob's fixtures and per-player endpoints
+ * are blocked for this league, so Sofascore is the only complete source. A match whose squad list lacks the player
+ * counts as "did not play" (0 min). Card flags are not imported (false).
  */
-export function enrichFormWithSofascore(form: PlayerRecentMatch[], linked: LinkedPlayer): PlayerRecentMatch[] {
-  return form.map((m) => {
-    const t = new Date(m.date).getTime();
-    const sm = linked.teamMatches.find((x) => Math.abs(x.startTimestamp * 1000 - t) <= SAME_MATCH_WINDOW_MS);
-    if (!sm) return m;
-    const row = sm.players.find((r) => r.playerId === linked.sofascorePlayerId);
-    if (!row) return { ...m, minutesPlayed: 0, rating: null, started: false, goals: 0, assists: 0 };
+export function formFromSofascore(linked: LinkedPlayer, leagueId: number, limit = 5): PlayerRecentMatch[] {
+  return linked.teamMatches.slice(-limit).map((m): PlayerRecentMatch => {
+    const isHome = m.home.id === linked.sofascoreTeamId;
+    const goalsFor = isHome ? m.homeScore : m.awayScore;
+    const goalsAgainst = isHome ? m.awayScore : m.homeScore;
+    const opponent = isHome ? m.away : m.home;
+    const row = m.players.find((r) => r.playerId === linked.sofascorePlayerId);
+    const minutes = row?.minutes ?? 0;
     return {
-      ...m,
-      minutesPlayed: row.minutes ?? 0,
-      rating: row.rating,
-      started: row.started && (row.minutes ?? 0) > 0,
-      goals: row.goals,
-      assists: row.assists,
+      matchId: String(m.eventId),
+      date: new Date(m.startTimestamp * 1000).toISOString(),
+      opponentName: opponent.name,
+      opponentId: opponent.id,
+      isHome,
+      result: goalsFor == null || goalsAgainst == null ? null : goalsFor > goalsAgainst ? 'W' : goalsFor < goalsAgainst ? 'L' : 'D',
+      goalsFor,
+      goalsAgainst,
+      minutesPlayed: minutes,
+      rating: row?.rating ?? null,
+      goals: row?.goals ?? 0,
+      assists: row?.assists ?? 0,
+      yellowCard: false,
+      redCard: false,
+      leagueId,
+      started: !!row && row.started && minutes > 0,
     };
   });
 }
