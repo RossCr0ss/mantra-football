@@ -45,18 +45,30 @@ export async function getSquadSeasonStats(
   const seasonId = await getLeagueSeasonIdCached(leagueId, opts);
   if (seasonId) {
     const rankMap = await getLeagueRatingStatsCached(leagueId, seasonId, opts);
+    // The www team endpoint can be unavailable (FotMob answers 401) while the CDN keeps working: a squad player without
+    // team stats still gets an entry here, so CDN data (rating, minutes, goals…) shows up instead of nothing.
+    const squadIds = new Set(players.map((p) => p.id));
+    const ensureEntry = (id: number): PlayerSeasonStats | undefined => {
+      if (!allStats.has(id) && squadIds.has(id)) {
+        allStats.set(id, { playerId: id, rating: null, goals: 0, assists: 0, yellowCards: 0, redCards: 0 } as PlayerSeasonStats);
+      }
+      return allStats.get(id);
+    };
+
     rankMap.forEach((rank, id) => {
-      const s = allStats.get(id);
+      const s = ensureEntry(id);
       if (s) {
         s.leagueRank    = rank.leagueRank;
         s.matchesPlayed = rank.matchesPlayed;
         s.minutesPlayed = rank.minutesPlayed;
+        // rating.json is the same FotMob average as the team endpoint and refreshes even when that endpoint is blocked.
+        if (rank.rating != null) s.rating = rank.rating;
       }
     });
 
     const cdnStats = await getLeagueAllPlayerStatsCached(leagueId, seasonId, opts);
     cdnStats.forEach((partial, id) => {
-      const existing = allStats.get(id);
+      const existing = ensureEntry(id);
       if (!existing) return;
       for (const [k, v] of Object.entries(partial)) {
         if (v != null) (existing as unknown as Record<string, unknown>)[k] = v;

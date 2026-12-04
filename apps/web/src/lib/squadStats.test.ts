@@ -33,8 +33,32 @@ describe('getSquadSeasonStats', () => {
     m.getLeagueAllPlayerStatsCached.mockResolvedValue(new Map([[1, { goals: 5, assists: null as unknown as number, tackles: 12 }]]));
 
     const res = await getSquadSeasonStats(47, [makePlayer({ id: 1, teamId: 9 })]);
-    expect(res.get(1)).toMatchObject({ leagueRank: 3, matchesPlayed: 10, minutesPlayed: 800, goals: 5, tackles: 12 });
+    expect(res.get(1)).toMatchObject({ leagueRank: 3, matchesPlayed: 10, minutesPlayed: 800, goals: 5, tackles: 12, rating: 7 });
     expect(res.get(1)?.assists).toBeUndefined();
+  });
+
+  it('still builds entries from the CDN when the team endpoint gives nothing (FotMob www answering 401)', async () => {
+    m.getLeagueTeamsCached.mockResolvedValue([]);
+    m.getTeamPlayerStatsCached.mockResolvedValue(new Map());
+    m.getLeagueSeasonIdCached.mockResolvedValue('22889');
+    m.getLeagueRatingStatsCached.mockResolvedValue(new Map([
+      [1, { leagueRank: 2, matchesPlayed: 12, minutesPlayed: 1000, rating: 7.4 }],
+      [99, { leagueRank: 9, matchesPlayed: 5, minutesPlayed: 400, rating: 6.1 }], // not in the squad
+    ]));
+    m.getLeagueAllPlayerStatsCached.mockResolvedValue(new Map([[1, { goals: 4 }]]));
+
+    const res = await getSquadSeasonStats(47, [makePlayer({ id: 1, teamId: 9 })]);
+    expect(res.get(1)).toMatchObject({ rating: 7.4, matchesPlayed: 12, minutesPlayed: 1000, goals: 4 });
+    expect(res.has(99)).toBe(false);
+  });
+
+  it('keeps the team-endpoint rating when rating.json has none for the player', async () => {
+    m.getLeagueTeamsCached.mockResolvedValue([]);
+    m.getTeamPlayerStatsCached.mockResolvedValue(new Map([[1, stats({ rating: 6.5 })]]));
+    m.getLeagueSeasonIdCached.mockResolvedValue('22889');
+    m.getLeagueRatingStatsCached.mockResolvedValue(new Map([[1, { leagueRank: 3, matchesPlayed: 10, minutesPlayed: 800, rating: null }]]));
+    m.getLeagueAllPlayerStatsCached.mockResolvedValue(new Map());
+    expect((await getSquadSeasonStats(47, [makePlayer({ id: 1, teamId: 9 })])).get(1)?.rating).toBe(6.5);
   });
 
   it('survives a failing teams lookup', async () => {

@@ -5,6 +5,7 @@ import { parseLeagueParam, apiError } from '@/lib/apiUtils';
 import { getDb } from '@/lib/mongodb';
 import { getSquadSeasonStats, getSquadPriorSeasonStats } from '@/lib/squadStats';
 import { getCachedAt } from '@/lib/mongoCache';
+import { getLeagueSeasonIdCached } from '@/lib/fotmobCache';
 import type { PlayerSeasonStats } from '@/lib/fotmob';
 import type { Squad, MantraPosition } from '@/types/squad';
 import { MANTRA_POSITIONS } from '@/lib/mantraPositions';
@@ -95,10 +96,15 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     };
   });
 
+  // "Updated … ago" = the newest of the team-stats doc and the league rating.json doc (the www team endpoint can be
+  // blocked while the CDN keeps refreshing — the label must not freeze then).
   const firstTeamId = saved.players[0]?.teamId;
-  const dataUpdatedAt = firstTeamId
-    ? await getCachedAt('fotmob_stats', { teamId: firstTeamId })
-    : null;
+  const seasonId = await getLeagueSeasonIdCached(leagueId).catch(() => null);
+  const stamps = await Promise.all([
+    firstTeamId ? getCachedAt('fotmob_stats', { teamId: firstTeamId }) : null,
+    seasonId ? getCachedAt('fotmob_ratings', { leagueId, seasonId }) : null,
+  ]);
+  const dataUpdatedAt = stamps.reduce<Date | null>((a, b) => (b && (!a || b > a) ? b : a), null);
 
   return NextResponse.json({ players, dataUpdatedAt: dataUpdatedAt?.toISOString() ?? null });
 }
