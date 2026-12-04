@@ -2,7 +2,7 @@
 
 Page: `page.tsx` (UI + data loading only). Logic lives in `lib/`:
 - `lib/tourScoring.ts` — `calcScore` (expected Mantra points × start probability; fitted weights in `SCORE_WEIGHTS`), `ScoreBreakdown`, `matchContext`, `estimateStartProb`, `recentFormRating`, `isBlocked` (algorithm: `docs/scoring.md`; how the weights were fitted: `docs/scoring-research.md`, re-fit with `scripts/weights-research`)
-- `lib/tourModules.ts` — `MODULES` (formations — **source of truth**, slots per module), `POSITION_MALUS`, `getSlotPenalty`, `effectiveScore`, `enrichPlayers`, `assignModule`, and the formation choice: `pickBestModule` (= greedy `assignModule` → `improveAssignment` local search, ranked by effective scores + team defence bonus via `defenceBonusPoints` / `assignmentScore`)
+- `lib/tourModules.ts` — `MODULES` (formations — **source of truth**, slots per module), `POSITION_MALUS`, `getSlotPenalty`, `effectiveScore`, `enrichPlayers`, `assignModule`, and the formation choice: `pickTopModules` (top 3 formations, best first; `pickBestModule` = its first) — each formation's XI comes from the **exact** `solveModule` (DP over slot masks with a Pareto front of score × back-line rating), ranked by effective scores + team defence bonus via `defenceBonusPoints` / `assignmentScore`. `assignModule` / `improveAssignment` (greedy + hill-climb) are only the baseline the tests compare against
 - Formation/position reference: `docs/mantra-rules.md`
 
 ## Rules
@@ -12,7 +12,8 @@ Page: `page.tsx` (UI + data loading only). Logic lives in `lib/`:
 
 ## Auto-select timing and logging
 - The first auto-select waits until `players` are enriched with the **final odds** (`playersReady`: odds loaded in the same batch as `oddsMap`). Before, it ran on the table-difficulty fallback, which the backtest shows is clearly worse.
-- Each auto-select without a pinned formation POSTs a snapshot (`buildTourLogEntry`, `lib/tourLog.ts`) to `/api/leagues/[id]/tour-log` (one document per league + round, the last one wins).
+- Auto-select shows the **top 3 tactics** (`components/tour/TacticOptions.tsx`): the best is applied, clicking another card puts its XI on the pitch (`applySuggestion`). A pinned formation chip → a single suggestion, the cards are hidden.
+- Each auto-select without a pinned formation POSTs a snapshot (`buildTourLogEntry`, `lib/tourLog.ts`) to `/api/leagues/[id]/tour-log` (one document per league + round, the last one wins) — always the #1 suggestion.
 
 ## Fixture difficulty (last-resort fallback)
 Order of match context in `calcScore`: bookmaker odds → own model (`fix.strength`, Elo + xG form, `docs/scoring.md`) → the table difficulty below.

@@ -13,13 +13,14 @@ import type { SquadPlayer } from '@/types/squad';
 import type { PlayerAnalytics } from '@/app/api/leagues/[id]/analytics/route';
 import type { PlayerRecentMatch } from '@/lib/fotmob';
 import { POSITION_ORDER, POSITION_SECTIONS, effectivePositionGroup } from '@/lib/positionGroups';
-import { MODULES, effectiveScore, enrichPlayers, pickBestModule, type EnrichedPlayer } from '@/lib/tourModules';
+import { MODULES, effectiveScore, enrichPlayers, pickTopModules, type EnrichedPlayer, type ModuleSuggestion } from '@/lib/tourModules';
 import { isBlocked } from '@/lib/tourScoring';
 import { buildTourLogEntry } from '@/lib/tourLog';
 import { applyLiveInjuries } from '@/lib/liveInjuries';
 import { fetchJsonCached, CACHE_KEY } from '@/lib/clientCache';
 import { PitchView } from '@/components/tour/PitchView';
 import { MainCard, SquadRow, StatBadge, TourSkeleton } from '@/components/tour/TourCards';
+import { TacticOptions } from '@/components/tour/TacticOptions';
 
 export default function TourPage() {
   const params = useParams<{ id: string }>();
@@ -40,6 +41,8 @@ export default function TourPage() {
   const [mainSlots, setMainSlots] = useState<number[]>([]);
   /** Score penalty per slot from the last auto-select (0 = native, -1.5 or -3 = out of position). */
   const [mainSlotsPenalty, setMainSlotsPenalty] = useState<number[]>([]);
+  /** The best formations of the last auto-select, best first (a single one when a formation chip is pinned). */
+  const [suggestions, setSuggestions] = useState<ModuleSuggestion[]>([]);
   const [viewMode, setViewMode] = useState<'grid' | 'tactics'>('grid');
   const autoSelectedRef = useRef(false);
   const [isCalculating, startCalculation] = useTransition();
@@ -139,9 +142,10 @@ export default function TourPage() {
   // ── Auto-select ───────────────────────────────────────────────────────────────
   function autoSelect() {
     const available = players.filter((p) => !isBlocked(p));
-    // Pinned chip → that formation; otherwise the formation with the highest total effective score
-    // plus the team defence bonus (see pickBestModule in lib/tourModules.ts).
-    const best = pickBestModule(available, selectedModule);
+    // Pinned chip → that formation; otherwise the 3 formations with the highest total effective score plus
+    // the team defence bonus, each with its exactly optimal XI (see pickTopModules in lib/tourModules.ts).
+    const top = pickTopModules(available, selectedModule, 3);
+    const best = top[0];
     if (!best) return;
 
     // Keep the engine's own recommendation (not a pinned formation) for later backtests against real results.
@@ -154,11 +158,17 @@ export default function TourPage() {
       }).catch(() => {});
     }
 
-    const { ids, penalty } = best.assignment;
+    setSuggestions(top);
+    applySuggestion(best);
+  }
+
+  /** Puts one suggested formation + XI on the pitch. */
+  function applySuggestion(s: ModuleSuggestion) {
+    const { ids, penalty } = s.assignment;
     startCalculation(() => {
       setMainIds(new Set<number>(ids));
-      setAppliedModule(best.moduleName);
-      setAppliedDefenceBonus(best.defenceBonus);
+      setAppliedModule(s.moduleName);
+      setAppliedDefenceBonus(s.defenceBonus);
       setMainSlots(ids);
       setMainSlotsPenalty(penalty);
       setViewMode('tactics');
@@ -275,7 +285,7 @@ export default function TourPage() {
           {appliedModule && (
             <div className="text-center">
               <p className="text-lg font-bold text-gray-300">{appliedModule}</p>
-              <p className="text-[10px] text-gray-500">{selectedModule ? 'Formation' : 'Best formation'}</p>
+              <p className="text-[10px] text-gray-500">{selectedModule || appliedModule !== suggestions[0]?.moduleName ? 'Formation' : 'Best formation'}</p>
             </div>
           )}
           {appliedModule && mainSlots.length === 11 && (
@@ -325,6 +335,12 @@ export default function TourPage() {
         {isCalculating && (
           <p className="text-xs text-gray-500 animate-pulse">Calculating best XI…</p>
         )}
+
+        <TacticOptions
+          suggestions={suggestions}
+          activeModule={mainSlots.length === 11 ? appliedModule : null}
+          onSelect={applySuggestion}
+        />
 
         {loadingMain ? (
           <TourSkeleton />

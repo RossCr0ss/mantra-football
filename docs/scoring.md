@@ -162,21 +162,22 @@ effectiveScore = max(0, total + malus × 15 × startProb)       // malus is nega
 
 ## Auto-select algorithm
 
-`autoSelect()` uses the scoring to fill a formation.
+`autoSelect()` uses the scoring to fill a formation. For every formation the XI is the **exactly optimal** one (`solveModule`), the formations are ranked, and the **top 3** are offered (`pickTopModules`; the tour page shows them as cards, the best one is applied first).
 
-### Step 1 — Fill each module slot (`assignModule`)
+### Step 1 — Best XI for one formation (`solveModule`, exact)
 
-For each module, slots are filled with a **constrained-slot-first** greedy approach:
+Maximises `assignmentScore` = Σ `effectiveScore` over the GK and the 10 slots (out-of-position players already lose their malus points) **plus the team defence bonus** over *all* possible assignments:
 
-1. Find the unfilled slot with the **fewest native (malus 0) candidates**, ties broken by fewest total eligible candidates (most constrained first — prevents deadlock where the only RB gets consumed by a flexible WB/RB slot). If any slot has no eligible player at all, the module is infeasible (`null`).
-2. From eligible players for that slot:
-   - **If any native players exist** (penalty = 0): assign the highest-scoring one. Out-of-position players are never considered when a native option is available.
-   - **Only if no native player remains**: assign the best out-of-position player (scored after applying their malus).
-3. Mark the player as used and repeat.
+- GK = the best-scoring available (non-blocked) GK, slot 0 in every module (the GK does not enter the defence bonus).
+- Outfield: dynamic programme over the players with the set of already-filled slots as state (≤ 2^10). The defence bonus depends on the *average back-line rating*, not on the score, so each state keeps a **Pareto front** of (score, Σ back-line base rating); at the end the front entry with the best score + bonus wins. Sums above the top tier (average 8.00) are capped, which keeps the fronts small (a full `pickTopModules` over 12 formations takes well under half a second).
+- Ties between equal scores (several weak players are floored to 0) are broken by the *unfloored* score `15 × startProb × (expectedPoints − 5 + malus)` (weight 1e-3), so the least bad player starts instead of an arbitrary one.
+- A formation is infeasible (skipped) when there is no GK or a slot has no eligible player.
 
-### Step 2 — Pick the best module
+**Why not the old greedy fill?** `assignModule` (constrained-slot-first greedy, native players before out-of-position ones) followed by `improveAssignment` (hill-climb: replace one player / swap two) only reaches a *local* optimum. Measured on random 26-man squads against the exact solution (`tourModules.test.ts` keeps this check): the old fill was suboptimal in ~20–25 % of squads, picked a worse formation in ~10 %, and in ~30 % of (squad, formation) pairs; the typical loss was ~5 score units, the worst ~29 (≈ 2 Mantra points). Typical symptom: a clearly better player stays on the bench because getting him in needs three players to change places at once. Both functions stay in `lib/tourModules.ts` only as the baseline for those tests.
 
-Unless the user pinned a formation chip, every module is assigned and the one with the **highest `assignmentScore`** wins: the sum of `effectiveScore` over the GK and 10 slots (out-of-position players already lose their malus points) **plus the team defence bonus**. Infeasible modules are skipped. Implemented by `pickBestModule()` in `lib/tourModules.ts`.
+### Step 2 — Rank the formations, show the top 3
+
+Every formation is solved; the **highest `assignmentScore`** wins and the next two are shown as alternatives (`ModuleSuggestion`: `playersScore`, `defenceBonus`, `score`). A pinned formation chip yields just that formation. Implemented by `pickTopModules()` in `lib/tourModules.ts`; `pickBestModule()` = its first entry (also what the tour log stores).
 
 #### Defence bonus
 
@@ -184,47 +185,4 @@ Official rule (mantrafootball.org/rules): the team gets 0–5 points from the **
 
 In the app: base score = `scoreBreakdown.baseRating` (blended season/form rating, unpenalised); defenders = the module's back-line slots (slots accepting only RB/CB/LB — **3 in 3-x-x, 4 in 4-x-x; wing-backs not counted**, an assumption to verify against the rules page). The bonus is converted at `SCORE_UNITS_PER_MANTRA_POINT = 15` (the same rate as player scores: 1 Mantra point = 15 units), so a 5-point bonus is worth 75 score units when comparing formations. It is not added to individual player scores. The tour header shows the result as "Def. bonus".
 
-#### Refinement step (`improveAssignment`)
-
-The greedy `assignModule` cannot see the bonus tiers (e.g. that a slightly lower-scored but higher-rated centre-back lifts the back line's average to the next tier). After the greedy fill, `improveAssignment` hill-climbs on `assignmentScore`: it tries replacing a slot's player with an unused eligible one and swapping two slots' players, applying the best strictly-improving move until none is left (max 50 rounds; the GK is untouched; each player's own malus is recomputed). The result is never worse than the greedy one. It runs for every formation — also for a pinned one, where it can still change *who* plays — so the "native players first" rule of Step 1 is now only the starting point: an out-of-position player can end up in a slot if that raises the total.
-
-Earlier versions ranked "fewest out-of-position slots" first; that double-counted the penalty and could pick a worse formation, so it was removed (see the comment in `autoSelect()`).
-
-### Step 3 — GK
-
-Always the highest-scoring available (non-blocked) GK. Slot 0 in every module.
-
-### Why constrained-slot-first matters
-
-Without it, a greedy fill might consume the squad's only RB in a flexible `WB/RB` slot, forcing the dedicated `RB` slot to use an out-of-position player. Processing the most-constrained slot first ensures scarce players go to the slots that need them.
-
----
-
-## Score breakdown display
-
-```typescript
-interface ScoreBreakdown {
-  total: number;          // score units, see above (−999 = blocked)
-  baseRating: number;     // blended season/form rating, unpenalised (input of the defence bonus)
-  expectedPoints: number; // expected Mantra points if he starts
-  startProb: number;      // 0–1
-  rating: number;         // score units (already × startProb) from the player's rating above 6
-  context: number;        // … from the match context (odds, clean-sheet terms)
-  attack: number;         // … from xG × goal bonus, assists, chances created, big chances
-  availability: number;   // startProb × 100
-}
-```
-
-`rating`, `context` and `attack` exclude the intercept, so they do not sum to `total`; they only show *what drives* a score. In the Tour page each `SquadRow` shows the score badge (coloured by tier), a 3-segment micro-bar (yellow = rating, blue = context, green = attack) and a hover tooltip with expected points, start probability and the three parts. The breakdown is display-only — `autoSelect()` uses `total` (and `baseRating` for the defence bonus).
-
-## Tuning the weights
-
-Do not hand-tune: re-fit with `scripts/weights-research` (`docs/scoring-research.md`), which needs the Mantra rules in `build_table.py` to match https://mantrafootball.org/rules (they change between seasons — goal bonus changed on 01.06.2026). Then paste the numbers into `SCORE_WEIGHTS`, update the table above and `tourScoring.weights.test.ts` together.
-
-| Knob | Default | Effect if increased |
-|---|---|---|
-| `replacement` | `5.0` | Lowers every score by the same amount per start-probability; a high value punishes low-probability players more. Zero point of the score; 0–5 gave the same results in the backtest, 6.5 was worse |
-| `startProb.suggestedBlend` | `0.4` | Trusts the season-long minutes model more than the "last 5 matches" suggestion (0.3–0.5 were equal in the backtest) |
-| `startProb.unknown` | `0.5` | Start probability of a player without any minutes data |
-| `byGroup.*` | table above | see `docs/scoring-research.md` |
-| `SCORE_UNITS_PER_MANTRA_POINT` | `15` | Scale of scores; also the weight of the defence bonus (1 point = 15 units) and of the malus |
+Earlier versions ranked "fewest out-of-position slots" first; that double-counted the penalty and could pick a worse formation, so it was removed.

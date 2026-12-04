@@ -2,7 +2,7 @@ import type { SquadPlayer, MantraPosition } from '@/types/squad';
 import type { TeamFixture, FixtureOdds, PlayerRecentMatch } from '@/lib/fotmob';
 import type { PlayerAnalytics } from '@/app/api/leagues/[id]/analytics/route';
 import { effectivePositionGroup } from '@/lib/positionGroups';
-import { calcScore, SCORE_UNITS_PER_MANTRA_POINT, type ScoreBreakdown } from '@/lib/tourScoring';
+import { calcScore, SCORE_UNITS_PER_MANTRA_POINT, SCORE_WEIGHTS, type ScoreBreakdown } from '@/lib/tourScoring';
 
 // ─── Modules ──────────────────────────────────────────────────────────────────
 
@@ -106,6 +106,7 @@ export interface ModuleAssignment {
   penalty: number[];
 }
 
+/** Greedy constrained-slot-first fill. A fast heuristic baseline — formation choice uses the exact `solveModule`. */
 export function assignModule(available: EnrichedPlayer[], slots: MantraPosition[][]): ModuleAssignment | null {
   const gks = available
     .filter((p) => effectivePositionGroup(p) === 'GK')
@@ -223,11 +224,12 @@ export function assignmentScore(
 }
 
 /**
- * Hill-climbs an assignment on `assignmentScore` (effective scores + defence bonus). The greedy
+ * Heuristic hill-climb of an assignment on `assignmentScore` (effective scores + defence bonus). The greedy
  * `assignModule` cannot see the bonus tiers, e.g. that swapping one back-line player for a slightly
  * lower-scored but higher-rated one lifts the average to the next tier. Moves: replace a slot's
  * player with an unused eligible one, or swap two slots' players. Only strict improvements are
- * taken, so the result is never worse than the input; the GK slot is untouched.
+ * taken, so the result is never worse than the input; the GK slot is untouched. Still only a local optimum — the
+ * auto-select uses `solveModule`; this stays as the baseline the tests compare the exact solver against.
  */
 export function improveAssignment(
   assignment: ModuleAssignment,
@@ -279,28 +281,143 @@ export function improveAssignment(
   return { ids, penalty };
 }
 
+// ─── Exact solver ─────────────────────────────────────────────────────────────
+
+/** Weight of the unfloored score in the solver's objective — only breaks ties between equal floored scores. */
+const TIE_BREAK_EPS = 1e-3;
+
 /**
- * Picks the formation for auto-select. A pinned module name is used as-is (null if infeasible);
- * otherwise every module is assigned and the highest `assignmentScore` wins.
+ * Unfloored `effectiveScore`: 15 × startProb × (expectedPoints − replacement) + malus. Several weak players are
+ * floored to the same 0 in `total`; this keeps their order (higher expected points first) for tie-breaking only.
  */
+function rawEffectiveScore(b: ScoreBreakdown, pen: number): number {
+  return SCORE_UNITS_PER_MANTRA_POINT * b.startProb * (b.expectedPoints - SCORE_WEIGHTS.replacement + pen);
+}
+
+interface SolverNode {
+  /** Σ effective score (+ ε × unfloored tie-break) of the players placed so far. */
+  score: number;
+  /** Σ base rating of the players placed in back-line slots. */
+  defRating: number;
+  prev: SolverNode | null;
+  slot: number;
+  player: EnrichedPlayer | null;
+  pen: number;
+}
+
+/**
+ * The exactly best assignment of `available` to one formation: maximises `assignmentScore` (effective scores
+ * + team defence bonus) over ALL assignments, which the greedy `assignModule` + `improveAssignment` hill-climb
+ * cannot guarantee (they miss moves that need three or more players to change at once).
+ *
+ * Dynamic programme over the outfield players: state = set of filled slots (≤ 2^10); per state a Pareto front of
+ * (score, Σ back-line base rating) — two numbers because the defence bonus depends on the *average* back-line
+ * rating, not on the score. The GK is the best-scoring available one (the GK does not enter the bonus).
+ * Returns null when there is no GK or a slot cannot be filled.
+ */
+export function solveModule(available: EnrichedPlayer[], slots: MantraPosition[][]): ModuleAssignment | null {
+  const gk = available
+    .filter((p) => effectivePositionGroup(p) === 'GK')
+    .sort((a, b) => (b.scoreBreakdown.total - a.scoreBreakdown.total) || (b.scoreBreakdown.expectedPoints - a.scoreBreakdown.expectedPoints))[0];
+  if (!gk) return null;
+
+  const defSlots = new Set(defenderSlotIndexes(slots));
+  // Ratings are positive, so a back-line sum can only grow: anything above the top bonus tier (average 8.00) is equivalent, which keeps the Pareto fronts small.
+  const defRatingCap = 8 * defSlots.size;
+  const fullMask = (1 << slots.length) - 1;
+  const outfield = available.filter((p) => effectivePositionGroup(p) !== 'GK');
+
+  // Every slot needs at least one eligible player, else the formation is infeasible (also keeps the DP small).
+  const eligible = (p: EnrichedPlayer) => slots.map((s) => getSlotPenalty(s, p.mantraPositions));
+  const options = outfield.map((p) => ({ p, pens: eligible(p) })).filter((o) => o.pens.some((x) => x !== undefined));
+  if (slots.some((_, i) => !options.some((o) => o.pens[i] !== undefined))) return null;
+
+  const root: SolverNode = { score: 0, defRating: 0, prev: null, slot: -1, player: null, pen: 0 };
+  let states = new Map<number, SolverNode[]>([[0, [root]]]);
+  const offer = (m: Map<number, SolverNode[]>, mask: number, n: SolverNode) => {
+    const front = m.get(mask);
+    if (!front) { m.set(mask, [n]); return; }
+    if (front.some((x) => x.score >= n.score && x.defRating >= n.defRating)) return;   // dominated
+    m.set(mask, [...front.filter((x) => !(n.score >= x.score && n.defRating >= x.defRating)), n]);
+  };
+
+  for (const { p, pens } of options) {
+    const next = new Map<number, SolverNode[]>();
+    states.forEach((front, mask) => {
+      for (const node of front) {
+        offer(next, mask, node);                                                       // player stays on the bench
+        for (let i = 0; i < slots.length; i++) {
+          const pen = pens[i];
+          if (pen === undefined || (mask & (1 << i))) continue;
+          offer(next, mask | (1 << i), {
+            score: node.score + effectiveScore(p.scoreBreakdown, pen) + TIE_BREAK_EPS * rawEffectiveScore(p.scoreBreakdown, pen),
+            defRating: Math.min(defRatingCap, node.defRating + (defSlots.has(i) ? p.scoreBreakdown.baseRating : 0)),
+            prev: node, slot: i, player: p, pen,
+          });
+        }
+      }
+    });
+    states = next;
+  }
+
+  const finals = states.get(fullMask);
+  if (!finals) return null;
+  let best: SolverNode | null = null;
+  let bestValue = -Infinity;
+  for (const n of finals) {
+    const bonus = defSlots.size ? defenceBonusPoints(n.defRating / defSlots.size) : 0;
+    const value = n.score + bonus * SCORE_UNITS_PER_MANTRA_POINT;
+    if (value > bestValue) { bestValue = value; best = n; }
+  }
+
+  const ids: number[] = new Array(slots.length + 1).fill(0);
+  const penalty: number[] = new Array(slots.length + 1).fill(0);
+  ids[0] = gk.id;
+  for (let n = best; n && n.player; n = n.prev) { ids[n.slot + 1] = n.player.id; penalty[n.slot + 1] = n.pen; }
+  return { ids, penalty };
+}
+
+// ─── Formation choice ─────────────────────────────────────────────────────────
+
+export interface ModuleSuggestion {
+  moduleName: string;
+  assignment: ModuleAssignment;
+  /** Team defence bonus (Mantra points, 0–5). */
+  defenceBonus: number;
+  /** Σ effective player scores (malus applied), without the defence bonus — the "Est. score" of the tour page. */
+  playersScore: number;
+  /** `playersScore` + defence bonus at `SCORE_UNITS_PER_MANTRA_POINT` per point — what formations are ranked by. */
+  score: number;
+}
+
+/**
+ * The `count` best formations (each with its exactly optimal XI, see `solveModule`), best first. A pinned
+ * formation name yields just that formation (empty when infeasible). Infeasible formations are skipped.
+ */
+export function pickTopModules(
+  available: EnrichedPlayer[],
+  pinnedName: string | null = null,
+  count = 3,
+): ModuleSuggestion[] {
+  const byId = new Map(available.map((p) => [p.id, p]));
+  const candidates = pinnedName ? MODULES.filter((m) => m.name === pinnedName) : MODULES;
+
+  const suggestions: ModuleSuggestion[] = [];
+  for (const mod of candidates) {
+    const assignment = solveModule(available, mod.slots);
+    if (!assignment) continue;
+    const defenceBonus = assignmentDefenceBonus(assignment, byId, mod.slots);
+    const score = assignmentScore(assignment, byId, mod.slots);
+    suggestions.push({ moduleName: mod.name, assignment, defenceBonus, score, playersScore: score - defenceBonus * SCORE_UNITS_PER_MANTRA_POINT });
+  }
+  return suggestions.sort((a, b) => b.score - a.score).slice(0, count);
+}
+
+/** The single best formation (see `pickTopModules`); a pinned name is used as-is (null if infeasible). */
 export function pickBestModule(
   available: EnrichedPlayer[],
   pinnedName: string | null = null,
 ): { moduleName: string; assignment: ModuleAssignment; defenceBonus: number } | null {
-  const byId = new Map(available.map((p) => [p.id, p]));
-  const candidates = pinnedName ? MODULES.filter((m) => m.name === pinnedName) : MODULES;
-
-  let best: { moduleName: string; assignment: ModuleAssignment; defenceBonus: number } | null = null;
-  let bestScore = -Infinity;
-  for (const mod of candidates) {
-    const greedy = assignModule(available, mod.slots);
-    if (!greedy) continue;
-    const assignment = improveAssignment(greedy, available, mod.slots);
-    const score = assignmentScore(assignment, byId, mod.slots);
-    if (score > bestScore) {
-      bestScore = score;
-      best = { moduleName: mod.name, assignment, defenceBonus: assignmentDefenceBonus(assignment, byId, mod.slots) };
-    }
-  }
-  return best;
+  const [best] = pickTopModules(available, pinnedName, 1);
+  return best ? { moduleName: best.moduleName, assignment: best.assignment, defenceBonus: best.defenceBonus } : null;
 }

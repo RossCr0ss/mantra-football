@@ -14,7 +14,7 @@ Odds are fetched lazily per match (click "Odds") — don't fetch N×5 on load.
 `SquadManager` (builder: team/position filter, pagination, mantrafootball login+import), `TeamSquadView` (position-grouped cards, INJ/SUS toggles, availability 0/50/75/100, position editor, "Sync positions from MantraFootball"), `InjuryReportView`, `LeagueCard`, `LeagueNav` (tabs), `Breadcrumbs`, `BackButton`, `LoadingProgressBar` (`ProgressBar`).
 
 ## Feature subfolders
-- `components/tour/` — `PitchView` (formation pitch), `TourCards` (`MainCard`, `SquadRow`, `StatBadge`, `TourSkeleton`), `tourUi.ts` (`scoreTier`, `formatDate`, `GROUP_COLORS`).
+- `components/tour/` — `PitchView` (formation pitch), `TacticOptions` (top-3 formation cards), `TourCards` (`MainCard`, `SquadRow`, `StatBadge`, `TourSkeleton`), `tourUi.ts` (`scoreTier`, `formatDate`, `GROUP_COLORS`).
 - `components/analytics/` — `AnalyticsCard`, `RadarChart`, `FormWidgets` (`FormDot`/`FormStrip`/`RecentMatchesList`), `AnalyticsParts` (`SummaryCard`/`EmptyState`/`AnalyticsSkeleton`), `analyticsUi.ts` (`SortKey`, radar config, colour helpers).
 - `components/team/` — `PlayerCard`, `SectionHeader`, `PlayerForm` type, `InjuryReportSection` (presentational; state/handlers stay in `TeamSquadView`).
 - `components/squad/` — `SquadCards` (`SquadListItem`, `CatalogPlayerCard` = player picker card in the builder), `SquadSkeletons` (used by `SquadManager`).

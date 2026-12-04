@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   MODULES, getSlotPenalty, assignModule, effectiveScore, defenceBonusPoints, defenderSlotIndexes,
-  assignmentDefenceBonus, assignmentScore, improveAssignment, pickBestModule, SCORE_UNITS_PER_MANTRA_POINT, type EnrichedPlayer,
+  assignmentDefenceBonus, assignmentScore, improveAssignment, pickBestModule, pickTopModules, solveModule, SCORE_UNITS_PER_MANTRA_POINT, type EnrichedPlayer,
 } from './tourModules';
 import { makePlayer } from './testUtils';
+import { effectivePositionGroup } from './positionGroups';
 import type { MantraPosition } from '@/types/squad';
 import type { ScoreBreakdown } from './tourScoring';
 
@@ -261,5 +262,131 @@ describe('improveAssignment', () => {
   it('respects the iteration cap', () => {
     const greedy = assignModule(squad, m352.slots)!;
     expect(improveAssignment(greedy, squad, m352.slots, 0)).toEqual(greedy);
+  });
+});
+
+// ─── Exact solver / top formations ───────────────────────────────────────────
+
+/** Deterministic pseudo-random numbers so the "random squads" are the same on every run. */
+function seeded(seed: number) {
+  let s = seed;
+  return () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
+}
+
+function randomSquad(rnd: () => number): EnrichedPlayer[] {
+  const spec: [MantraPosition[], 'GK' | 'DEF' | 'MID' | 'FWD', number][] = [
+    [['GK'], 'GK', 3], [['CB'], 'DEF', 5], [['RB'], 'DEF', 2], [['LB'], 'DEF', 2], [['WB'], 'DEF', 2],
+    [['DM'], 'MID', 2], [['CM'], 'MID', 3], [['AM'], 'MID', 2], [['W'], 'FWD', 2], [['FW'], 'FWD', 1], [['ST'], 'FWD', 2],
+    [['CM', 'DM'], 'MID', 1], [['AM', 'W'], 'MID', 1],
+  ];
+  const out: EnrichedPlayer[] = [];
+  let id = 1;
+  for (const [pos, group, n] of spec) {
+    for (let i = 0; i < n; i++) {
+      const startProb = 0.5 + rnd() * 0.5;
+      const total = rnd() < 0.2 ? 0 : rnd() * 55;
+      const p = enriched(id++, pos[0], group, total);
+      out.push({
+        ...p, mantraPositions: pos,
+        scoreBreakdown: { ...p.scoreBreakdown, startProb, baseRating: 6.2 + rnd() * 1.2, expectedPoints: 5 + total / 15 / startProb },
+      } as EnrichedPlayer);
+    }
+  }
+  return out;
+}
+
+describe('solveModule (exact)', () => {
+  it('is never worse than the greedy + hill-climb fill, and strictly better on some random squads', () => {
+    const rnd = seeded(2024);
+    let strictlyBetter = 0;
+    for (let t = 0; t < 12; t++) {
+      const squad = randomSquad(rnd);
+      const byId = new Map(squad.map((p) => [p.id, p]));
+      for (const mod of MODULES) {
+        const heur = improveAssignment(assignModule(squad, mod.slots)!, squad, mod.slots);
+        const exact = solveModule(squad, mod.slots)!;
+        const gap = assignmentScore(exact, byId, mod.slots) - assignmentScore(heur, byId, mod.slots);
+        expect(gap, `${mod.name} #${t}`).toBeGreaterThanOrEqual(-1e-6);
+        if (gap > 1e-6) strictlyBetter++;
+        expect(new Set(exact.ids).size).toBe(11);
+        exact.ids.slice(1).forEach((id, i) => {
+          expect(exact.penalty[i + 1]).toBe(getSlotPenalty(mod.slots[i], byId.get(id)!.mantraPositions));
+        });
+      }
+    }
+    expect(strictlyBetter).toBeGreaterThan(0);
+  });
+
+  it('matches a brute-force search over every assignment (incl. the defence-bonus tiers)', () => {
+    const slots: MantraPosition[][] = [['CB'], ['CB'], ['WB', 'CB'], ['DM', 'CM'], ['AM', 'FW']];
+    const rnd = seeded(7);
+    for (let t = 0; t < 30; t++) {
+      const pool: [MantraPosition, 'DEF' | 'MID' | 'FWD'][] = [['CB', 'DEF'], ['CB', 'DEF'], ['CB', 'DEF'], ['WB', 'DEF'], ['DM', 'MID'], ['CM', 'MID'], ['AM', 'MID'], ['FW', 'FWD'], ['W', 'FWD']];
+      const squad: EnrichedPlayer[] = [enriched(100, 'GK', 'GK', 40)];
+      pool.forEach(([pos, g], i) => {
+        const p = enriched(i + 1, pos, g, rnd() < 0.2 ? 0 : rnd() * 50);
+        squad.push({ ...p, scoreBreakdown: { ...p.scoreBreakdown, baseRating: 6.4 + rnd() * 1.4, startProb: 0.6 + rnd() * 0.4 } } as EnrichedPlayer);
+      });
+      const byId = new Map(squad.map((p) => [p.id, p]));
+      const outfield = squad.filter((p) => p.id !== 100);
+
+      let best = -Infinity;
+      const place = (k: number, used: number[], ids: number[], pens: number[]) => {
+        if (k === slots.length) { best = Math.max(best, assignmentScore({ ids: [100, ...ids], penalty: [0, ...pens] }, byId, slots)); return; }
+        for (const p of outfield) {
+          if (used.includes(p.id)) continue;
+          const pen = getSlotPenalty(slots[k], p.mantraPositions);
+          if (pen !== undefined) place(k + 1, [...used, p.id], [...ids, p.id], [...pens, pen]);
+        }
+      };
+      place(0, [], [], []);
+
+      const got = solveModule(squad, slots);
+      if (best === -Infinity) { expect(got).toBeNull(); continue; }
+      expect(assignmentScore(got!, byId, slots)).toBeCloseTo(best, 6);
+    }
+  });
+
+  it('returns null without a goalkeeper or when a slot has no eligible player', () => {
+    const m433 = MODULES.find((m) => m.name === '4-3-3')!;
+    expect(solveModule([enriched(2, 'CB', 'DEF', 30)], m433.slots)).toBeNull();
+    expect(solveModule([enriched(1, 'GK', 'GK', 50)], m433.slots)).toBeNull();
+  });
+
+  it('prefers the player with higher expected points among players floored to a score of 0', () => {
+    const slots: MantraPosition[][] = [['CB']];
+    const weak = (id: number, expectedPoints: number): EnrichedPlayer => {
+      const p = enriched(id, 'CB', 'DEF', 0);
+      return { ...p, scoreBreakdown: { ...p.scoreBreakdown, expectedPoints, startProb: 0.8, baseRating: 6.5 } } as EnrichedPlayer;
+    };
+    // all three are below the replacement level (5.0) → total 0; the least bad one must still start.
+    const squad = [enriched(1, 'GK', 'GK', 40), weak(2, 4.2), weak(3, 4.9), weak(4, 4.5)];
+    expect(solveModule(squad, slots)!.ids[1]).toBe(3);
+  });
+});
+
+describe('pickTopModules', () => {
+  const squad = randomSquad(seeded(99));
+
+  it('returns the three best distinct formations, best first, each with a full XI', () => {
+    const top = pickTopModules(squad);
+    expect(top).toHaveLength(3);
+    expect(new Set(top.map((t) => t.moduleName)).size).toBe(3);
+    expect(top[0].score).toBeGreaterThanOrEqual(top[1].score);
+    expect(top[1].score).toBeGreaterThanOrEqual(top[2].score);
+    for (const t of top) {
+      expect(new Set(t.assignment.ids).size).toBe(11);
+      expect(t.score).toBeCloseTo(t.playersScore + t.defenceBonus * SCORE_UNITS_PER_MANTRA_POINT, 9);
+    }
+    // the top-1 is exactly what pickBestModule returns, and no formation beats it
+    expect(pickBestModule(squad)!.moduleName).toBe(top[0].moduleName);
+    const all = pickTopModules(squad, null, MODULES.length);
+    expect(all[0].moduleName).toBe(top[0].moduleName);
+  });
+
+  it('a pinned formation yields just that formation; infeasible formations are skipped', () => {
+    expect(pickTopModules(squad, '4-3-3').map((t) => t.moduleName)).toEqual(['4-3-3']);
+    expect(pickTopModules(squad, 'nope')).toEqual([]);
+    expect(pickTopModules(squad.filter((p) => effectivePositionGroup(p) !== 'GK'))).toEqual([]);  // no goalkeeper → nothing feasible
   });
 });
