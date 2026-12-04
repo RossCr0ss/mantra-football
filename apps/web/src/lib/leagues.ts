@@ -14,6 +14,20 @@ export interface FotMobLeague {
   logoUrl: string;
   /** mantrafootball.org tournament id (stable across seasons) — used to fetch official positions / import squads. */
   mantraTournamentId: number;
+  /**
+   * Official suspension list to overlay on the card-based detection (`lib/upl.ts`). Only leagues whose
+   * federation publishes a machine-readable list; others rely on cards from match events alone.
+   */
+  suspensionSource?: 'upl';
+  /**
+   * Sofascore unique-tournament id. When set, player ratings / minutes / starts come from matches imported from
+   * Sofascore (`lib/sofascoreStore.ts`, docs/sofascore.md) instead of FotMob, which has no ratings for the league.
+   */
+  sofascoreTournamentId?: number;
+  /** Fallback Sofascore season id for the sync button when the `seasons` endpoint can't be read (changes every season). */
+  sofascoreSeasonId?: number;
+  /** Accumulated yellow cards that trigger a one-match ban in this league. Default 5 (see `suspensionRules.ts`). */
+  yellowCardBanThreshold?: number;
 }
 
 export const LEAGUES: FotMobLeague[] = [
@@ -56,6 +70,11 @@ export const LEAGUES: FotMobLeague[] = [
     secondaryColor: '#ffd500',
     logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/441.png',
     mantraTournamentId: 15,
+    suspensionSource: 'upl',
+    sofascoreTournamentId: 218,
+    sofascoreSeasonId: 97214, // 26/27
+    // upl.ua lists players with 4 yellows and no red as banned for 1 match (Chekh, Perduta, Da Silva — Dec 2026).
+    yellowCardBanThreshold: 4,
   },
   {
     id: 87,

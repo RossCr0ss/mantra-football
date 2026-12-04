@@ -1,0 +1,768 @@
+{
+ "event": {
+  "id": 16413008,
+  "startTimestamp": 1795777200,
+  "roundInfo": {
+   "round": 14
+  },
+  "status": {
+   "code": 100,
+   "description": "Ended",
+   "type": "finished"
+  },
+  "homeScore": {
+   "current": 1,
+   "display": 1,
+   "period1": 0,
+   "period2": 1,
+   "normaltime": 1
+  },
+  "awayScore": {
+   "current": 0,
+   "display": 0,
+   "period1": 0,
+   "period2": 0,
+   "normaltime": 0
+  },
+  "season": {
+   "id": 97214,
+   "year": "26/27"
+  },
+  "tournament": {
+   "uniqueTournament": {
+    "id": 218
+   }
+  },
+  "homeTeam": {
+   "id": 388209,
+   "name": "FC Livyi Bereh Kyiv"
+  },
+  "awayTeam": {
+   "id": 200776,
+   "name": "Kolos Kovalivka"
+  }
+ },
+ "lineups": {
+  "confirmed": true,
+  "home": {
+   "players": [
+    {
+     "player": {
+      "name": "Denys Ihnatenko",
+      "id": 1006083,
+      "position": "G",
+      "dateOfBirthTimestamp": 1042243200
+     },
+     "teamId": 388209,
+     "position": "G",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 90,
+      "rating": 8.2,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Oleg Sokolov",
+      "id": 887361,
+      "position": "D",
+      "dateOfBirthTimestamp": 931737600
+     },
+     "teamId": 388209,
+     "position": "D",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 90,
+      "rating": 6.9,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Ilya Kovalenko",
+      "id": 2203799,
+      "position": "D",
+      "dateOfBirthTimestamp": 995760000
+     },
+     "teamId": 388209,
+     "position": "D",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 90,
+      "rating": 7.7,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Valeriy Bondarenko",
+      "id": 864099,
+      "position": "D",
+      "dateOfBirthTimestamp": 760233600
+     },
+     "teamId": 388209,
+     "position": "D",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 90,
+      "rating": 7.7,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Sidnney Silva Santos",
+      "id": 1832275,
+      "position": "D",
+      "dateOfBirthTimestamp": 958348800
+     },
+     "teamId": 388209,
+     "position": "D",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 90,
+      "rating": 7.9,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Oleh Kryvoruchko",
+      "id": 1484429,
+      "position": "M",
+      "dateOfBirthTimestamp": 1100044800
+     },
+     "teamId": 388209,
+     "position": "M",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 90,
+      "rating": 6.8,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Artem Chelyadin",
+      "id": 990195,
+      "position": "M",
+      "dateOfBirthTimestamp": 946425600
+     },
+     "teamId": 388209,
+     "position": "M",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 88,
+      "rating": 7,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Nazariy Vorobchak",
+      "id": 1400421,
+      "position": "M",
+      "dateOfBirthTimestamp": 953683200
+     },
+     "teamId": 388209,
+     "position": "M",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 90,
+      "rating": 7,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Vikentiy Voloshyn",
+      "id": 960449,
+      "position": "M",
+      "dateOfBirthTimestamp": 987465600
+     },
+     "teamId": 388209,
+     "position": "M",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 88,
+      "rating": 6.6,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Wendell Florencio Brito",
+      "id": 1636375,
+      "position": "F",
+      "dateOfBirthTimestamp": 1152489600
+     },
+     "teamId": 388209,
+     "position": "M",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 45,
+      "rating": 6.8,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Diego Henrique",
+      "id": 1589991,
+      "position": "M",
+      "dateOfBirthTimestamp": 1061596800
+     },
+     "teamId": 388209,
+     "position": "F",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 64,
+      "rating": 7,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Dmytro Shastal",
+      "id": 792802,
+      "position": "M",
+      "dateOfBirthTimestamp": 820281600
+     },
+     "teamId": 388209,
+     "position": "M",
+     "substitute": true,
+     "statistics": {
+      "minutesPlayed": 48,
+      "rating": 7.4,
+      "goals": 1,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Yevhen Banada",
+      "id": 793086,
+      "position": "M",
+      "dateOfBirthTimestamp": 704505600
+     },
+     "teamId": 388209,
+     "position": "M",
+     "substitute": true,
+     "statistics": {
+      "minutesPlayed": 29,
+      "rating": 6.5,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Valerii Samar",
+      "id": 1648214,
+      "position": "D",
+      "dateOfBirthTimestamp": 999216000
+     },
+     "teamId": 388209,
+     "position": "D",
+     "substitute": true,
+     "statistics": {
+      "minutesPlayed": 6,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Roman Heresh",
+      "id": 2058649,
+      "position": "F",
+      "dateOfBirthTimestamp": 1129248000
+     },
+     "teamId": 388209,
+     "position": "F",
+     "substitute": true,
+     "statistics": {
+      "minutesPlayed": 6,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Vitalii Tishchenko",
+      "id": 1908194,
+      "position": "M",
+      "dateOfBirthTimestamp": 1135555200
+     },
+     "teamId": 799267,
+     "position": "M",
+     "substitute": true,
+     "statistics": {
+      "minutesPlayed": 2,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Oleksandr Domoleha",
+      "id": 1416000,
+      "position": "G",
+      "dateOfBirthTimestamp": 1064188800
+     },
+     "teamId": 388209,
+     "position": "G",
+     "substitute": true,
+     "statistics": {}
+    },
+    {
+     "player": {
+      "name": "Ivan Kotukha",
+      "id": 1904587,
+      "position": "D",
+      "dateOfBirthTimestamp": 1112572800
+     },
+     "teamId": 388209,
+     "position": "D",
+     "substitute": true,
+     "statistics": {}
+    },
+    {
+     "player": {
+      "name": "Severin Tatolna",
+      "id": 1160253,
+      "position": "D",
+      "dateOfBirthTimestamp": 1013299200
+     },
+     "teamId": 388209,
+     "position": "D",
+     "substitute": true,
+     "statistics": {}
+    },
+    {
+     "player": {
+      "name": "Nicholas Osei Bonsu",
+      "id": 1457228,
+      "position": "M",
+      "dateOfBirthTimestamp": 988675200
+     },
+     "teamId": 388209,
+     "position": "M",
+     "substitute": true,
+     "statistics": {}
+    },
+    {
+     "player": {
+      "name": "Ilya Kvasnytsya",
+      "id": 1218823,
+      "position": "M",
+      "dateOfBirthTimestamp": 1048118400
+     },
+     "teamId": 388209,
+     "position": "M",
+     "substitute": true,
+     "statistics": {}
+    },
+    {
+     "player": {
+      "name": "Pape Malick Fall",
+      "id": 2405699,
+      "position": "F",
+      "dateOfBirthTimestamp": 1147564800
+     },
+     "teamId": 388209,
+     "position": "F",
+     "substitute": true,
+     "statistics": {}
+    },
+    {
+     "player": {
+      "name": "Nazar Voloshyn",
+      "id": 1648165,
+      "position": "F",
+      "dateOfBirthTimestamp": 968025600
+     },
+     "teamId": 388209,
+     "position": "F",
+     "substitute": true,
+     "statistics": {}
+    }
+   ],
+   "formation": "4-2-3-1"
+  },
+  "away": {
+   "players": [
+    {
+     "player": {
+      "name": "Ivan Pakholiuk",
+      "id": 1440484,
+      "position": "G",
+      "dateOfBirthTimestamp": 1083024000
+     },
+     "teamId": 200776,
+     "position": "G",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 90,
+      "rating": 7.4,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Zurab Rukhadze",
+      "id": 1140006,
+      "position": "D",
+      "dateOfBirthTimestamp": 1059523200
+     },
+     "teamId": 200776,
+     "position": "D",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 73,
+      "rating": 6.6,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Eduard Kozik",
+      "id": 997080,
+      "position": "D",
+      "dateOfBirthTimestamp": 1050710400
+     },
+     "teamId": 200776,
+     "position": "D",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 90,
+      "rating": 6.8,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Mykyta Burda",
+      "id": 190453,
+      "position": "D",
+      "dateOfBirthTimestamp": 796003200
+     },
+     "teamId": 200776,
+     "position": "D",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 90,
+      "rating": 7,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Andriy Tsurikov",
+      "id": 122303,
+      "position": "D",
+      "dateOfBirthTimestamp": 718243200
+     },
+     "teamId": 200776,
+     "position": "D",
+     "substitute": false,
+     "captain": true,
+     "statistics": {
+      "minutesPlayed": 90,
+      "rating": 6.9,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Oleksandr Demchenko",
+      "id": 1131247,
+      "position": "M",
+      "dateOfBirthTimestamp": 824169600
+     },
+     "teamId": 200776,
+     "position": "M",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 73,
+      "rating": 7.3,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Ibrahim Kane",
+      "id": 906045,
+      "position": "M",
+      "dateOfBirthTimestamp": 961718400
+     },
+     "teamId": 200776,
+     "position": "M",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 90,
+      "rating": 6,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Nika Gagnidze",
+      "id": 979074,
+      "position": "M",
+      "dateOfBirthTimestamp": 985046400
+     },
+     "teamId": 200776,
+     "position": "M",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 90,
+      "rating": 7.4,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Arinaldo Rrapaj",
+      "id": 971491,
+      "position": "M",
+      "dateOfBirthTimestamp": 997315200
+     },
+     "teamId": 200776,
+     "position": "M",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 59,
+      "rating": 7.2,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Yurii Klymchuk",
+      "id": 844252,
+      "position": "F",
+      "dateOfBirthTimestamp": 862790400
+     },
+     "teamId": 200776,
+     "position": "M",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 59,
+      "rating": 6,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Denys Ndukve",
+      "id": 1186166,
+      "position": "F",
+      "dateOfBirthTimestamp": 951696000
+     },
+     "teamId": 200776,
+     "position": "F",
+     "substitute": false,
+     "statistics": {
+      "minutesPlayed": 59,
+      "rating": 6.4,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Luka Stankovski",
+      "id": 1063157,
+      "position": "M",
+      "dateOfBirthTimestamp": 1030924800
+     },
+     "teamId": 200776,
+     "position": "M",
+     "substitute": true,
+     "statistics": {
+      "minutesPlayed": 34,
+      "rating": 7.6,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Artem Husol",
+      "id": 1490703,
+      "position": "M",
+      "dateOfBirthTimestamp": 1136419200
+     },
+     "teamId": 200776,
+     "position": "M",
+     "substitute": true,
+     "statistics": {
+      "minutesPlayed": 34,
+      "rating": 6.3,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Ardit Tahiri",
+      "id": 1134660,
+      "position": "F",
+      "dateOfBirthTimestamp": 1033862400
+     },
+     "teamId": 200776,
+     "position": "F",
+     "substitute": true,
+     "statistics": {
+      "minutesPlayed": 34,
+      "rating": 5.6,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Andriy Ponedelnik",
+      "id": 937075,
+      "position": "D",
+      "dateOfBirthTimestamp": 857088000
+     },
+     "teamId": 200776,
+     "position": "D",
+     "substitute": true,
+     "statistics": {
+      "minutesPlayed": 21,
+      "rating": 7,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Oleksandr Naumov",
+      "id": 2676511,
+      "position": "M",
+      "dateOfBirthTimestamp": 1213056000
+     },
+     "teamId": 323578,
+     "position": "M",
+     "substitute": true,
+     "statistics": {
+      "minutesPlayed": 21,
+      "rating": 6.7,
+      "goals": 0,
+      "goalAssist": 0
+     }
+    },
+    {
+     "player": {
+      "name": "Dmitry Mazapura",
+      "id": 1034086,
+      "position": "G",
+      "dateOfBirthTimestamp": 952646400
+     },
+     "teamId": 200776,
+     "position": "G",
+     "substitute": true,
+     "statistics": {}
+    },
+    {
+     "player": {
+      "name": "Artem Korobchenko",
+      "id": 2556013,
+      "position": "G",
+      "dateOfBirthTimestamp": 1182902400
+     },
+     "teamId": 323578,
+     "position": "G",
+     "substitute": true,
+     "statistics": {}
+    },
+    {
+     "player": {
+      "name": "Roman Goncharenko",
+      "id": 802013,
+      "position": "D",
+      "dateOfBirthTimestamp": 753408000
+     },
+     "teamId": 200776,
+     "position": "D",
+     "substitute": true,
+     "statistics": {}
+    },
+    {
+     "player": {
+      "name": "Vitalii Katrych",
+      "id": 1648299,
+      "position": "D",
+      "dateOfBirthTimestamp": 1108512000
+     },
+     "teamId": 200776,
+     "position": "D",
+     "substitute": true,
+     "statistics": {}
+    },
+    {
+     "player": {
+      "name": "Dmytro Sukhonos",
+      "id": 2229622,
+      "position": "M",
+      "dateOfBirthTimestamp": 1211155200
+     },
+     "teamId": 323578,
+     "position": "M",
+     "substitute": true,
+     "statistics": {}
+    },
+    {
+     "player": {
+      "name": "Daniil Denysenko",
+      "id": 1865460,
+      "position": "M",
+      "dateOfBirthTimestamp": 1155600000
+     },
+     "teamId": 200776,
+     "position": "M",
+     "substitute": true,
+     "statistics": {}
+    },
+    {
+     "player": {
+      "name": "Irgi Kasalla",
+      "id": 1860441,
+      "position": "M",
+      "dateOfBirthTimestamp": 1028332800
+     },
+     "teamId": 200776,
+     "position": "M",
+     "substitute": true,
+     "statistics": {}
+    }
+   ],
+   "formation": "4-1-4-1"
+  }
+ }
+}

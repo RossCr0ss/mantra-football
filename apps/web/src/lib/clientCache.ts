@@ -45,3 +45,10 @@ export async function fetchJsonCached<T>(
   cacheSet(key, data);
   return data;
 }
+
+/** Drops a league's cached analytics / fixtures / form (e.g. after new data was imported server-side). */
+export function clearLeagueCache(leagueId: number): void {
+  try {
+    for (const key of Object.values(CACHE_KEY)) sessionStorage.removeItem(key(leagueId));
+  } catch {}
+}

@@ -26,7 +26,7 @@ MongoDB is already running for squad persistence. Adding Redis would increase in
 
 `forceRefresh: true` (UI "Refresh" button, `?refresh=1`) skips the TTL checks but is **throttled**: if the doc was cached less than `MIN_FORCE_REFRESH_MS` (30 s) ago the cached data is served, so refresh spam can't hammer FotMob. An empty-array doc is always treated as a miss (legacy Ukrainian-squad bug).
 
-**TTL values are defined only in `CACHE_TTL` in `apps/web/src/lib/mongoCache.ts` — read the code, they are not repeated here** (keys: `TEAMS`, `PLAYERS`, `RATINGS`, `ODDS`, `SEASON`, `FIXTURES`, `INJURIES`, `MANTRA_POSITIONS`, `PLAYER_TEAM`, `MATCH_CARDS`). Utilities: `deleteCache`, `getCachedAt` (for "last updated" UI).
+**TTL values are defined only in `CACHE_TTL` in `apps/web/src/lib/mongoCache.ts` — read the code, they are not repeated here** (keys: `TEAMS`, `PLAYERS`, `RATINGS`, `ODDS`, `SEASON`, `FIXTURES`, `INJURIES`, `MANTRA_POSITIONS`, `PLAYER_TEAM`, `MATCH_CARDS`, `UPL_SUSPENSIONS`). Utilities: `deleteCache`, `getCachedAt` (for "last updated" UI).
 
 > Caveat: the background refresh is a fire-and-forget promise; on serverless hosts (Vercel) it may be cut off after the response. Self-hosted/Docker is fine.
 
@@ -57,6 +57,8 @@ All expensive FotMob calls used in API routes go through this module. It wraps `
 | `getLeagueAllPlayerStatsCached(leagueId, seasonId)` | `fotmob_all_stats` | `{ leagueId, seasonId }` | RATINGS |
 | `getPlayerFormCached(playerId)` | `fotmob_form` | `{ playerId }` | INJURIES |
 | `getPlayerRichStatsCached(playerId)` | `fotmob_rich_stats` | `{ playerId }` | PLAYERS |
+
+`uplCache.ts` (not FotMob): `getUplSuspensionsCached()` → collection `upl_suspensions`, key `{ source: 'upl' }`, TTL `UPL_SUSPENSIONS`. The doc is `{ bans: [...] }` (an object, so "nobody banned" is not treated as an empty-array miss).
 
 ### Map serialisation
 

@@ -8,7 +8,6 @@ import type { PlayerInjuryInfo, PlayerRecentMatch, PlayerSeasonStats } from '@/l
 import { MANTRA_POSITIONS, MANTRA_POSITION_COLOR, type MantraPositionDef } from '@/lib/mantraPositions';
 import { POSITION_RING, effectivePositionGroup } from '@/lib/positionGroups';
 import type { PlayerSuspensionInfo } from '@/lib/suspensionCheck';
-import { YELLOW_CARD_WARNING_THRESHOLD } from '@/lib/suspensionRules';
 
 export interface PlayerForm {
   matches: PlayerRecentMatch[];
@@ -79,6 +78,7 @@ export function PlayerCard({
   form,
   seasonStats,
   suspensionInfo,
+  yellowWarningThreshold,
   isEditing,
   onEditToggle,
   onTogglePosition,
@@ -91,6 +91,8 @@ export function PlayerCard({
   form?: PlayerForm;
   seasonStats?: PlayerSeasonStats;
   suspensionInfo?: PlayerSuspensionInfo;
+  /** Yellow cards from which the "ban risk" warning shows (league-specific, see suspensionRules.ts). */
+  yellowWarningThreshold: number;
   isEditing: boolean;
   onEditToggle: () => void;
   onTogglePosition: (pos: MantraPosition) => void;
@@ -186,7 +188,15 @@ export function PlayerCard({
       {/* Suspension risk — a red/2nd-yellow in the most recent league match auto-sets
           Susp. above (see suspensionCheck.ts); accumulated yellows are shown here only
           as a soft warning, since exact ban thresholds vary by competition. */}
-      {suspensionInfo && suspensionInfo.seasonYellowCards >= YELLOW_CARD_WARNING_THRESHOLD
+      {suspensionInfo?.officialBan && (
+        <div className="rounded-lg border border-red-500/20 bg-red-950/20 px-2 py-1 text-center text-[10px] font-semibold text-red-400">
+          🚫 Official ban — {suspensionInfo.officialBan.matches != null
+            ? `${suspensionInfo.officialBan.matches} match${suspensionInfo.officialBan.matches === 1 ? '' : 'es'} left`
+            : 'duration pending'}
+        </div>
+      )}
+
+      {suspensionInfo && suspensionInfo.seasonYellowCards >= yellowWarningThreshold
         && player.lineupStatus !== 'suspended' && (
         <div className="rounded-lg border border-orange-500/20 bg-orange-950/20 px-2 py-1 text-center text-[10px] font-semibold text-orange-400">
           🟨 {suspensionInfo.seasonYellowCards} yellow cards this season — ban risk

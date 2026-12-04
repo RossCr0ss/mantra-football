@@ -105,6 +105,44 @@ export function clubSimilarity(a: string, b: string): number {
   return similarity(a, b);
 }
 
+/**
+ * How well `a`'s tokens are covered by `b`'s (order-free, per-token fuzzy): upl.ua prints
+ * "Da Silva Cordeiro Anderson Jordan" where FotMob has "Anderson Jordan", and surname/given order differs
+ * — so compare the shorter token set against the longer one rather than first/last tokens.
+ */
+export function tokenCoverage(a: string, b: string): number {
+  const ta = normalizeName(a).split(' ').filter(Boolean);
+  const tb = normalizeName(b).split(' ').filter(Boolean);
+  if (ta.length === 0 || tb.length === 0) return 0;
+  const [short, long] = ta.length <= tb.length ? [ta, tb] : [tb, ta];
+  const used = new Set<number>();
+  let total = 0;
+  for (const t of short) {
+    let best = 0;
+    let bestIdx = -1;
+    long.forEach((u, i) => {
+      if (used.has(i)) return;
+      const s = similarity(t, u);
+      if (s > best) { best = s; bestIdx = i; }
+    });
+    if (bestIdx >= 0 && best >= 0.8) { used.add(bestIdx); total += best; }
+  }
+  return total / short.length;
+}
+
+/**
+ * Highest similarity between a distinctive token (≥ 4 letters, so initials and "da"/"de" never count) of `a` and one of `b`.
+ * Used as a same-club fallback when given names are transliterated differently ("Vladimir" / "Volodymyr")
+ * but the surname still lines up.
+ */
+export function sharedSurnameSimilarity(a: string, b: string): number {
+  const ta = normalizeName(a).split(' ').filter((t) => t.length >= 4);
+  const tb = normalizeName(b).split(' ').filter((t) => t.length >= 4);
+  let best = 0;
+  for (const x of ta) for (const y of tb) best = Math.max(best, similarity(x, y));
+  return best;
+}
+
 export interface MatchCandidate {
   fullName: string;
   clubName: string;

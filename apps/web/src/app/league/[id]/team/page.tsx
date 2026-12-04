@@ -8,9 +8,11 @@ import type { PlayerInjuryInfo } from '@/lib/fotmob';
 import { getPlayerInjuriesBatch } from '@/lib/injuries';
 import { isInjuryListed } from '@/lib/injuryDate';
 import { getPlayerFormCached } from '@/lib/fotmobCache';
+import { getLeagueForm } from '@/lib/leagueForm';
+import { usesSofascore } from '@/lib/sofascoreStore';
 import { suggestAvailabilityPct, summarizeRecentForm } from '@/lib/availabilitySuggestion';
 import { getSquadSeasonStats } from '@/lib/squadStats';
-import { getLeagueSuspensionInfo, type PlayerSuspensionInfo } from '@/lib/suspensionCheck';
+import { getLeagueSuspensionInfo, addOfficialBans, type PlayerSuspensionInfo } from '@/lib/suspensionCheck';
 import { getDb } from '@/lib/mongodb';
 import { POSITION_SECTIONS } from '@/lib/positionGroups';
 import TeamSquadView from '@/components/TeamSquadView';
@@ -44,9 +46,12 @@ export default async function TeamPage({ params }: Props) {
 
   const injuredCount = players.filter((p) => isInjuryListed(p, injuries[p.id])).length;
 
+  // Sofascore leagues: form (with minutes / ratings) from the imported matches; everyone else: FotMob per player.
+  const leagueForm = usesSofascore(league.id) ? await getLeagueForm(league.id, players).catch(() => null) : null;
   const formEntries = await Promise.all(
     players.map(async (p) => {
-      const matches = await getPlayerFormCached(p.id).catch(() => []);
+      const sofaMatches = leagueForm?.[String(p.id)]?.some((m) => m.minutesPlayed !== null) ? leagueForm[String(p.id)] : null;
+      const matches = sofaMatches ?? await getPlayerFormCached(p.id).catch(() => []);
       const form: PlayerForm = {
         matches,
         suggestedPct: suggestAvailabilityPct(matches),
@@ -60,12 +65,13 @@ export default async function TeamPage({ params }: Props) {
   const seasonStatsMap = await getSquadSeasonStats(league.id, players);
   const seasonStats: Record<number, PlayerSeasonStats> = Object.fromEntries(seasonStatsMap);
 
-  const suspensionMap = await getLeagueSuspensionInfo(league.id).catch(() => new Map());
-  const initialSuspensions: Record<number, PlayerSuspensionInfo> = Object.fromEntries(
-    players
-      .map((p) => [p.id, suspensionMap.get(p.id)] as const)
-      .filter(([, info]) => info != null),
-  );
+  const cardInfo = await getLeagueSuspensionInfo(league.id).catch(() => new Map<number, PlayerSuspensionInfo>());
+  const suspensionMap = await addOfficialBans(league.id, cardInfo, players).catch(() => cardInfo);
+  const initialSuspensions: Record<number, PlayerSuspensionInfo> = {};
+  for (const p of players) {
+    const info = suspensionMap.get(p.id);
+    if (info) initialSuspensions[p.id] = info;
+  }
 
   return (
     <main className="flex min-h-screen flex-col items-center px-4 py-10 sm:px-6 sm:py-12">

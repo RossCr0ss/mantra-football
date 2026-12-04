@@ -147,6 +147,7 @@ The tactics view (`components/tour/PitchView.tsx`) uses `max-w-sm sm:max-w-xl md
 |---|---|---|
 | `squads` | `leagueId` | User squad (players, mantraPositions, lineupStatus, availabilityPct) |
 | `player_injuries` | `playerId` | Manual injury overrides; `cleared: true` suppresses FotMob data |
+| `sofascore_matches` | `leagueId, eventId` | Finished UPL matches with per-player rating/minutes/start, imported from a browser dump (`scripts/sofascore/`, `docs/sofascore.md`) — not a cache, no TTL |
 | `team_ratings` | `leagueId` | Elo + xG-form state of every team (`TeamRatingState`) and the ids of the matches already processed — the own match-strength model (`lib/teamRatings.ts`) |
 | `tour_logs` | `leagueId`, `round` | Engine's own tour recommendation (formation, slots, per-player score / start probability / availability / odds), upserted by the tour page — raw material for backtests on real squads (`lib/tourLog.ts`) |
 | `fotmob_teams` | `leagueId` | Cached FotMob team list (24h TTL) |
@@ -156,4 +157,5 @@ The tactics view (`components/tour/PitchView.tsx`) uses `max-w-sm sm:max-w-xl md
 | `fotmob_all_stats` | `leagueId, seasonId` | All 19 CDN stat categories merged into one doc per league-season (24h TTL) |
 | `fotmob_season` | `leagueId` | Cached primary season ID (24h TTL) |
 | `fotmob_odds` | `matchId` | Cached 1×2 odds (30m TTL) |
+| `upl_suspensions` | `source` | upl.ua official suspension list (Ukraine), `{ bans }`, `CACHE_TTL.UPL_SUSPENSIONS` |
 | `fixtures_league` | `leagueId` | League matches + table positions (`CACHE_TTL.FIXTURES`; replaces the old `fixtures_cache`) |

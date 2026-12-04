@@ -29,7 +29,8 @@ Verification loop: `yarn typecheck` + unit tests + `yarn lint` (`next/core-web-v
 | Cache layers / TTLs | `docs/cache.md` |
 | Tour scoring algorithm | `docs/scoring.md` (how the weights were fitted / re-fit: `docs/scoring-research.md`) |
 | Mantra positions + formations | `docs/mantra-rules.md` |
-| injured/suspended/availability model | `docs/player-availability.md` |
+| injured/suspended/availability model (incl. upl.ua bans) | `docs/player-availability.md` |
+| Sofascore ratings for Ukraine (snapshot import) | `docs/sofascore.md` |
 | Recipes: new stat / league / feature | `docs/adding-a-feature.md`, `docs/adding-a-league.md` |
 
 ## Scoped instructions (auto-loaded when you work in that directory)

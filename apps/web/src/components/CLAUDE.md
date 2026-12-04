@@ -11,7 +11,7 @@
 Odds are fetched lazily per match (click "Odds") — don't fetch N×5 on load.
 
 ## Components
-`SquadManager` (builder: team/position filter, pagination, mantrafootball login+import), `TeamSquadView` (position-grouped cards, INJ/SUS toggles, availability 0/50/75/100, position editor, "Sync positions from MantraFootball"), `InjuryReportView`, `LeagueCard`, `LeagueNav` (tabs), `Breadcrumbs`, `BackButton`, `LoadingProgressBar` (`ProgressBar`).
+`SquadManager` (builder: team/position filter, pagination, mantrafootball login+import), `TeamSquadView` (position-grouped cards, INJ/SUS toggles, availability 0/50/75/100, position editor, "Sync positions from MantraFootball"), `InjuryReportView`, `LeagueCard`, `LeagueNav` (tabs; hosts `SofascoreSyncButton` for Sofascore leagues), `Breadcrumbs`, `BackButton`, `LoadingProgressBar` (`ProgressBar`).
 
 ## Feature subfolders
 - `components/tour/` — `PitchView` (formation pitch), `TacticOptions` (top-3 formation cards), `TourCards` (`MainCard`, `SquadRow`, `StatBadge`, `TourSkeleton`), `tourUi.ts` (`scoreTier`, `formatDate`, `GROUP_COLORS`).

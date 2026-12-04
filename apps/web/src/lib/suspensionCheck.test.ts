@@ -3,10 +3,12 @@ import type { MatchCardEvent } from '@/lib/fotmob';
 
 vi.mock('@/lib/fixturesCache', () => ({ getLeagueFixturesCached: vi.fn() }));
 vi.mock('@/lib/fotmobCache', () => ({ getMatchCardEventsCached: vi.fn() }));
+vi.mock('@/lib/uplCache', () => ({ getUplSuspensionsCached: vi.fn() }));
 
 import { getLeagueFixturesCached } from '@/lib/fixturesCache';
 import { getMatchCardEventsCached } from '@/lib/fotmobCache';
-import { getLeagueSuspensionInfo } from './suspensionCheck';
+import { getUplSuspensionsCached } from '@/lib/uplCache';
+import { getLeagueSuspensionInfo, addOfficialBans } from './suspensionCheck';
 import { makeMatch } from './testUtils';
 
 const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
@@ -75,5 +77,38 @@ describe('getLeagueSuspensionInfo', () => {
   it('returns an empty map when nobody was carded', async () => {
     setup([makeMatch({ matchId: 'a', homeId: 1, awayId: 2, finished: true })], {});
     expect((await getLeagueSuspensionInfo(47)).size).toBe(0);
+  });
+});
+
+describe('addOfficialBans', () => {
+  const squad = [
+    { id: 1, name: 'Vladyslav Babohlo', teamName: 'Karpaty Lviv' },
+    { id: 2, name: 'Ihor Perduta', teamName: 'Zorya Luhansk' },
+  ];
+  const ban = { name: 'Babohlo Vladyslav', birthDate: '14.11.1998', club: 'Karpaty', competition: 'UPL', matches: 2 };
+
+  it('flags listed players and gives every squad player an entry (so a lapsed ban can be cleared)', async () => {
+    vi.mocked(getUplSuspensionsCached).mockResolvedValue([ban]);
+    const out = await addOfficialBans(441, new Map(), squad);
+    expect(out.get(1)?.officialBan).toEqual({ matches: 2 });
+    expect(out.get(2)).toEqual({ redCardLastMatch: false, seasonYellowCards: 0, lastCardedMatchDate: null });
+  });
+
+  it('keeps the card-based data of a listed player', async () => {
+    vi.mocked(getUplSuspensionsCached).mockResolvedValue([ban]);
+    const cards = new Map([[1, { redCardLastMatch: false, seasonYellowCards: 3, lastCardedMatchDate: 'd' }]]);
+    expect((await addOfficialBans(441, cards, squad)).get(1)).toMatchObject({ seasonYellowCards: 3, officialBan: { matches: 2 } });
+  });
+
+  it('does nothing for leagues without an official source', async () => {
+    const info = new Map();
+    expect(await addOfficialBans(47, info, squad)).toBe(info);
+    expect(getUplSuspensionsCached).not.toHaveBeenCalled();
+  });
+
+  it('falls back to card data when upl.ua is unreachable and nothing is cached', async () => {
+    vi.mocked(getUplSuspensionsCached).mockRejectedValue(new Error('down'));
+    const info = new Map();
+    expect(await addOfficialBans(441, info, squad)).toBe(info);
   });
 });

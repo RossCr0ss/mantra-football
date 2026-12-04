@@ -1,0 +1,48 @@
+# Sofascore (Ukrainian Premier League only)
+
+FotMob has no player ratings for league 441 (`data.fotmob.com/stats/441/…/rating.json` → 403) and its `playerData` is
+Turnstile-blocked, so for leagues with `sofascoreTournamentId` in `leagues.ts` (only Ukraine, tournament **218**) the
+**season rating, minutes, starts, goals and assists of players come from Sofascore**. Everything else (fixtures, odds,
+squads, season counting stats) stays on FotMob; suspensions come from upl.ua (`docs/player-availability.md`).
+
+## How data gets in: the "Sync Sofascore" button
+Sofascore answers **server-side** requests with HTTP 403 (checked from Node and curl, www and api hosts) while the same API sends
+`access-control-allow-origin: *`. So the **user's browser** reads it: the **Sync Sofascore** button (top-right of the league nav, only for leagues with
+`sofascoreTournamentId`) runs `lib/sofascoreSync.ts` client-side:
+1. `GET /api/leagues/441/sofascore` → ids of the matches already stored;
+2. Sofascore `unique-tournament/218/seasons` → newest season id (fallback `sofascoreSeasonId` in `leagues.ts` — update it every season);
+3. `events/round/{1..}` until an empty round → every finished match; only the **new** ones get `event/{id}/lineups` (≈250 ms between requests);
+4. each match is parsed in the browser (`parseSofascoreMatch`) and posted in batches of 8 to `POST /api/leagues/441/sofascore`, which re-validates
+   (`sanitizeSofascoreMatch`) and upserts into Mongo. Then the page refreshes.
+
+Click it after matchdays; a second click with nothing new says "Up to date". If Sofascore refuses the browser too (403/429) the button shows the reason.
+We do not try to evade the block (no header tricks, no proxies, no headless browsers). **It is a snapshot** — ratings only change when someone syncs.
+
+### Fallback without the button
+`scripts/sofascore/collect.browser.js` (paste into the DevTools console on sofascore.com → downloads a JSON file) +
+`node scripts/sofascore/import.ts <file.json> [--dry-run]` (Node ≥ 22.18, `MONGODB_URI` from `apps/web/.env.local`) do the same through a file.
+
+## Data model
+Collection **`sofascore_matches`** — one document per finished match, key `{ leagueId, eventId }`, index `{ leagueId, seasonId }`, plus `importedAt`.
+Shape: `SofascoreMatch` in `lib/sofascore.ts` (header + `players: SofascorePlayerRow[]`: `rating`, `minutes`, `started`, `goals`,
+`assists`, `birthDate`, …). The newest `seasonId` present for the league is the one used.
+
+Endpoint facts (from a real HAR, fixture `lib/__fixtures__/sofascore-event-16413008.json`):
+- `lineups.{home,away}.players[]`: `statistics.rating` (null for short cameos / unused subs), `statistics.minutesPlayed`,
+  `substitute` (false = starting XI), `statistics.goals` / `goalAssist`, `player.dateOfBirthTimestamp`.
+- **An entry's own `teamId` is the parent club for loaned players** (4 of 46 in the sample) — the parser takes the team from the lineup side.
+- The `…/team-events/total` endpoint only lists each team's last ~3 matches; the full season comes from `events/round/{n}`.
+- Not imported: incidents (cards), odds (FotMob already has them), xG, heat maps.
+
+## How the app uses it (`lib/sofascoreStore.ts`, `lib/sofascoreStats.ts`, `lib/leagueForm.ts`)
+- **Linking** Sofascore players → squad players (FotMob ids): club by name similarity (`clubSimilarity` ≥ 0.8), then the player by name token
+  coverage ≥ 0.85, else a unique shared surname (≥ 0.9) when no squad teammate shares it. Ambiguous → not linked (no data beats wrong data).
+- **Season rating** (`getSquadSeasonStats`): mean of rated appearances replaces FotMob's `rating` (and fills missing matches/minutes). Used by the
+  analytics and tour pages. There is no prior-season Sofascore data, so the early-season prior stays FotMob (empty for Ukraine).
+- **Form** (`getLeagueForm`, used by `/api/leagues/[id]/form` and the My Team page): the team's last 5 FotMob league matches, enriched with the
+  player's minutes / rating / started / goals / assists from the Sofascore match on the same date (±36 h, same team — names never matter).
+  A match in the import where the player is not listed = did not play; a match not imported yet is left empty. Feeds tour `formRating` and
+  the suggested Start %.
+- Any failure (no import, Mongo error, unlinked player) falls back silently to the FotMob behaviour.
+
+Tests: `lib/sofascore.test.ts` (real fixture), `lib/sofascoreStats.test.ts`, `lib/sofascoreSync.test.ts` (mocked fetch). Not verified live: the browser→Sofascore call from our origin (needs a real browser).

@@ -2,6 +2,7 @@
 
 import { useState, useTransition, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import SofascoreSyncButton from '@/components/SofascoreSyncButton';
 
 interface Props {
   leagueId: number;
@@ -62,13 +63,16 @@ export default function LeagueNav({ leagueId }: Props) {
         );
       })}
 
-      <button
-        onClick={() => navigate(editHref)}
-        className="ml-auto text-gray-500 hover:text-white rounded-lg px-3 py-1.5 text-xs font-semibold transition"
-      >
-        {isPending && pendingHref === editHref && <Spinner />}
-        Edit Squad
-      </button>
+      <div className="ml-auto flex items-center gap-1">
+        <SofascoreSyncButton leagueId={leagueId} />
+        <button
+          onClick={() => navigate(editHref)}
+          className="text-gray-500 hover:text-white rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+        >
+          {isPending && pendingHref === editHref && <Spinner />}
+          Edit Squad
+        </button>
+      </div>
     </nav>
   );
 }

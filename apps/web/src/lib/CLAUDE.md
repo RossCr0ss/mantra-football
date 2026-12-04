@@ -12,11 +12,11 @@
 | `teamStrength.ts` (+ `teamStrengthCoef.json`) | pure Elo + xG-form match model: `applyMatch`, `predictOutcome`, `emptyRatingState` |
 | `tourScoring.ts`, `tourModules.ts` | tour scoring + formation assignment (pure; see tour/CLAUDE.md) |
 | `nameMatch.ts` | `matchMantraPlayer()` fuzzy FotMob↔mantrafootball matching |
-| `suspensionRules.ts` | `YELLOW_CARD_BAN_THRESHOLD`, `YELLOW_CARD_WARNING_THRESHOLD` |
+| `suspensionRules.ts` | `YELLOW_CARD_BAN_THRESHOLD` (default 5), `yellowCardBanThreshold(leagueId)` / `yellowCardWarningThreshold(leagueId)` (per-league override from `leagues.ts`; Ukraine = 4) |
 | `testUtils.ts` | test factories (`makePlayer`, `makeMatch`, `makeForm`) — tests only |
 
 ## Server-only modules
-`fotmob.ts` + `fotmob/*`, `fotmobCache.ts`, `mongoCache.ts`, `fixturesCache.ts`, `mantraFootball.ts`, `mantraFootballCache.ts`, `injuries.ts`, `suspensionCheck.ts`, `squadStats.ts`, `availabilitySuggestion.ts`, `teamRatings.ts` (builds/reads `team_ratings`, `attachStrength`), `mongodb.ts`.
+`fotmob.ts` + `fotmob/*`, `fotmobCache.ts`, `upl.ts` + `uplCache.ts` (upl.ua official suspension list, league 441), `sofascore.ts` (pure parsers, also run by `scripts/sofascore/import.ts` — keep it import-free) + `sofascoreStats.ts` (pure linking/season rating/form) + `sofascoreStore.ts` (reads/writes the imported `sofascore_matches`), `sofascoreSync.ts` (CLIENT-side sync run by the "Sync Sofascore" button — the browser reads Sofascore, posts to our API), `leagueForm.ts` (league form from fixtures, Sofascore-enriched for Ukraine), `mongoCache.ts`, `fixturesCache.ts`, `mantraFootball.ts`, `mantraFootballCache.ts`, `injuries.ts`, `suspensionCheck.ts`, `squadStats.ts`, `availabilitySuggestion.ts`, `teamRatings.ts` (builds/reads `team_ratings`, `attachStrength`), `mongodb.ts`.
 
 ## Caching (details: `docs/cache.md`)
 - `mongoCache.ts` `withCache(collection, filter, CACHE_TTL.X, fetcher, {forceRefresh})` is **stale-while-revalidate** (`freshMs` / `staleMs`, deduped background refresh). TTL values live in `CACHE_TTL` in code — trust the code over docs.
@@ -56,4 +56,8 @@ Endpoints: `www.fotmob.com/api/data/{leagues,teams,playerData,matchOdds}`, `data
 `resolveMantraLeagueId`, `fetchMantraTournamentPlayers` (official positions — source of truth for `mantraPositions`), `mantraLogin`, `fetchMantraTeamRoster` (cheerio HTML parse). Cached wrapper: `getMantraTournamentPlayersCached`.
 
 ## Injuries / suspensions
-`injuries.ts`: `getPlayerInjury`/`getPlayerInjuriesBatch` — Mongo `player_injuries` overrides beat live FotMob. `suspensionCheck.ts` (server) uses thresholds from client-safe `suspensionRules.ts` (`YELLOW_CARD_BAN_THRESHOLD = 5`, `YELLOW_CARD_WARNING_THRESHOLD = 4`).
+`injuries.ts`: `getPlayerInjury`/`getPlayerInjuriesBatch` — Mongo `player_injuries` overrides beat live FotMob. `suspensionCheck.ts` (server): `getLeagueSuspensionInfo` (cards from match events) + `addOfficialBans` (overlay of the league's official list, `suspensionSource` in `leagues.ts`; only `'upl'` exists). Thresholds come from client-safe `suspensionRules.ts` (default 5 yellows, per-league override via `yellowCardBanThreshold` in `leagues.ts`).
+
+**Sofascore (league 441 only, `docs/sofascore.md`):** Sofascore 403s servers, so ratings/minutes/starts come from a snapshot the user's browser collects (button) into Mongo; `getSquadSeasonStats` and `getLeagueForm` overlay it on FotMob and fall back silently.
+
+`upl.ts`: `uplFetch` (the only upl.ua HTTP call), `parseUplSuspensions` (players table of `/en/people/suspensions` — the page has 4 tables, only the first is players), `matchUplBans` (name-token coverage + same club; UPL prints "Surname Given", cup/UPL-2/U-19 bans ignored, ambiguous matches skipped). Cached by `uplCache.ts` (`upl_suspensions`, `CACHE_TTL.UPL_SUSPENSIONS`).

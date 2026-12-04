@@ -8,6 +8,7 @@ import { POSITION_SECTIONS, effectivePositionGroup } from '@/lib/positionGroups'
 import { matchMantraPlayer } from '@/lib/nameMatch';
 import type { MantraPlayer } from '@/lib/mantraFootball';
 import type { PlayerSuspensionInfo } from '@/lib/suspensionCheck';
+import { yellowCardWarningThreshold } from '@/lib/suspensionRules';
 import { PlayerCard, SectionHeader, type PlayerForm } from '@/components/team/PlayerCard';
 import { planAvailabilityReset } from '@/lib/availabilitySuggestion';
 import { isInjuryListed } from '@/lib/injuryDate';
@@ -65,7 +66,7 @@ export default function TeamSquadView({
   const [checkingSuspensions, setCheckingSuspensions] = useState(false);
   const [suspensionSummary, setSuspensionSummary] = useState<string | null>(null);
 
-  /** Only the certain case (red/2nd-yellow last match) auto-sets Suspended — see suspensionCheck.ts. */
+  /** Only the certain cases auto-set Suspended: red/2nd-yellow last match, or the league's official ban list — see suspensionCheck.ts. */
   function applySuspensions(infoByPlayer: Record<number, PlayerSuspensionInfo>) {
     let updated = 0;
     const patches: Promise<unknown>[] = [];
@@ -73,7 +74,7 @@ export default function TeamSquadView({
       const info = infoByPlayer[p.id];
       if (!info || p.lineupStatusSource === 'manual') return p;
 
-      const shouldBeSuspended = info.redCardLastMatch;
+      const shouldBeSuspended = info.redCardLastMatch || info.officialBan != null;
       const isAutoSuspended = p.lineupStatus === 'suspended' && p.lineupStatusSource === 'auto';
       if (shouldBeSuspended === isAutoSuspended) return p;
 
@@ -572,6 +573,7 @@ export default function TeamSquadView({
                   form={form[player.id]}
                   seasonStats={seasonStats?.[player.id]}
                   suspensionInfo={suspensions[player.id]}
+                  yellowWarningThreshold={yellowCardWarningThreshold(leagueId)}
                   isEditing={editingId === player.id}
                   onEditToggle={() => setEditingId((id) => (id === player.id ? null : player.id))}
                   onTogglePosition={(pos) => togglePosition(player.id, pos)}

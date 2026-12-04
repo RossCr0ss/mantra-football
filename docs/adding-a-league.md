@@ -61,6 +61,7 @@ Open `apps/web/src/lib/leagues.ts` and add to the `LEAGUES` array:
   secondaryColor: '#000000',
   logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/130.png',
   mantraTournamentId: 3,       // mantrafootball.org tournament id — see docs/mantrafootball-api.md
+  // optional: yellowCardBanThreshold: 4 (default 5); suspensionSource: 'upl' (official ban list, Ukraine only) — see docs/player-availability.md
 },
 ```
 

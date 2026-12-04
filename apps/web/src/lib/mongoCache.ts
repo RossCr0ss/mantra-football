@@ -43,6 +43,8 @@ export const CACHE_TTL = {
   PLAYER_TEAM: { freshMs: 6 * 3_600_000, staleMs: 24 * 3_600_000 },
   /** A finished match's card events never change — cache aggressively */
   MATCH_CARDS: { freshMs: 7 * 86_400_000, staleMs: 30 * 86_400_000 },
+  /** upl.ua official suspension list — changes after matchdays and committee decisions */
+  UPL_SUSPENSIONS: { freshMs: 3_600_000, staleMs: 12 * 3_600_000 },
 } satisfies Record<string, CacheTTL>;
 
 // ─── Core cache function ──────────────────────────────────────────────────────

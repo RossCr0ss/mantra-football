@@ -29,6 +29,14 @@ Players with `lineupStatus` set can still be **manually** added to the main XI b
 
 "Active" (`isInjuryActive`, `lib/injuryDate.ts`): there is an injury record (manual override or FotMob's `injured` flag) that is **not** `cleared` and whose `expectedReturnDate`, if any, is **after today**. So the way to put such a player back in play is the **Healed** button (My Team / Injuries pages), or a return date of today or earlier on a manual override. A manual `lineupStatus` (`injured` / `suspended`) always takes precedence. The live data comes through the cached injury lookup, so FotMob changes appear with the usual cache delay.
 
+### Suspensions
+
+Two sources set `suspended` automatically (`lineupStatusSource: 'auto'`, never over a manual status; applied by `TeamSquadView.applySuspensions`):
+- **Red / 2nd yellow in the player's most recent league match** (≤ ~12 days) — from FotMob match card events, all leagues (`suspensionCheck.ts`).
+- **The league's official suspension list** (`suspensionSource` in `leagues.ts`) — only Ukraine (441) via https://www.upl.ua/en/people/suspensions (`lib/upl.ts`). The list covers disciplinary-committee bans and accumulated yellows that card events cannot see; only rows with competition `UPL` count (cup / UPL-2 / U-19 do not stop a league start). `matches` = matches left, `*` = open-ended (`null`). The player card shows "🚫 Official ban". Every squad player of such a league gets an info entry, so a lapsed ban clears the auto-suspension. If upl.ua is down and nothing is cached, only the card-based rule applies.
+
+Accumulated yellows without an official list stay a warning only ("ban risk" from `yellowCardWarningThreshold`). The ban threshold is **5** by default, **4 for Ukraine** (`yellowCardBanThreshold` in `leagues.ts`) — inferred from upl.ua listing 4-yellow players with no red as banned for 1 match, not from the UPL regulations text.
+
 ### `availabilityPct`
 
 A soft signal: the probability that the player starts. It is the start probability of the tour score (`docs/scoring.md`: `total = 15 × startProb × (expectedPoints − 5)`), so the score scales linearly with it.
