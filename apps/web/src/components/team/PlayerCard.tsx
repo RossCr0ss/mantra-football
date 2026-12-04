@@ -169,7 +169,9 @@ export function PlayerCard({
               return (
                 <span
                   key={i}
-                  title={`vs ${m.opponentName} · ${m.minutesPlayed ?? 0}'`}
+                  title={m.minutesPlayed === null
+                    ? `vs ${m.opponentName} · ${m.result ?? '?'} (no player data — use Sync Sofascore)`
+                    : `vs ${m.opponentName} · ${m.minutesPlayed}'`}
                   className={`h-2 w-2 rounded-full ${m.started ? (m.minutesPlayed ?? 0) >= 60 ? 'bg-green-500' : 'bg-yellow-500' : 'bg-gray-600'}`}
                 />
               );
@@ -178,6 +180,8 @@ export function PlayerCard({
           <span className="text-[10px] text-gray-600">
             {form.matches.length === 0
               ? 'No recent data'
+              : form.matches.every((m) => m.minutesPlayed === null)
+                ? 'team results only'
               : player.positionGroup === 'GK'
                 ? `${form.cleanSheetsRecent}/${form.matches.length} CS`
                 : `${form.goalsRecent}g ${form.assistsRecent}a`}

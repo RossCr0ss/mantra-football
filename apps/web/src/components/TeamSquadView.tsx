@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import type { SquadPlayer, MantraPosition, LineupStatus } from '@/types/squad';
-import type { PlayerInjuryInfo, PlayerSeasonStats } from '@/lib/fotmob';
+import type { PlayerInjuryInfo, PlayerSeasonStats, PlayerRecentMatch } from '@/lib/fotmob';
 import { MANTRA_POSITIONS } from '@/lib/mantraPositions';
 import { POSITION_SECTIONS, effectivePositionGroup } from '@/lib/positionGroups';
 import { matchMantraPlayer } from '@/lib/nameMatch';
@@ -10,7 +10,7 @@ import type { MantraPlayer } from '@/lib/mantraFootball';
 import type { PlayerSuspensionInfo } from '@/lib/suspensionCheck';
 import { yellowCardWarningThreshold } from '@/lib/suspensionRules';
 import { PlayerCard, SectionHeader, type PlayerForm } from '@/components/team/PlayerCard';
-import { planAvailabilityReset } from '@/lib/availabilitySuggestion';
+import { planAvailabilityReset, suggestAvailabilityPct, summarizeRecentForm } from '@/lib/availabilitySuggestion';
 import { isInjuryListed } from '@/lib/injuryDate';
 import { InjuryReportSection } from '@/components/team/InjuryReportSection';
 
@@ -332,11 +332,32 @@ export default function TeamSquadView({
     }
   }
 
-  async function fetchPlayerForm(player: SquadPlayer): Promise<PlayerForm> {
-    const res = await fetch(
-      `/api/players/${player.id}/form?positionGroup=${player.positionGroup}`,
-    );
-    return res.json();
+  const buildForm = (matches: PlayerRecentMatch[], group: SquadPlayer['positionGroup']): PlayerForm => ({
+    matches,
+    suggestedPct: suggestAvailabilityPct(matches),
+    ...summarizeRecentForm(matches, group),
+  });
+
+  /** League-level form (same source as the Analytics tab and the server render): Sofascore minutes/starts where synced. */
+  async function fetchLeagueFormMap(): Promise<Record<string, PlayerRecentMatch[]>> {
+    try {
+      const res = await fetch(`/api/leagues/${leagueId}/form`);
+      return res.ok ? ((await res.json()) as { form?: Record<string, PlayerRecentMatch[]> }).form ?? {} : {};
+    } catch {
+      return {};
+    }
+  }
+
+  /**
+   * Mirrors the server render: league-level form when it carries player data, else FotMob's per-player form (needs
+   * FOTMOB_COOKIE, usually empty), else the league-level team results. Never replaces what is shown with nothing.
+   */
+  async function fetchPlayerForm(player: SquadPlayer, leagueForm?: Record<string, PlayerRecentMatch[]>): Promise<PlayerForm> {
+    const lf = leagueForm?.[String(player.id)] ?? [];
+    if (lf.some((m) => m.minutesPlayed !== null)) return buildForm(lf, player.positionGroup);
+    const res = await fetch(`/api/players/${player.id}/form?positionGroup=${player.positionGroup}`);
+    const perPlayer = (await res.json()) as PlayerForm;
+    return perPlayer.matches?.length ? perPlayer : buildForm(lf, player.positionGroup);
   }
 
   /** Applies suggested Start % for every player whose value isn't manually overridden. */
@@ -387,8 +408,9 @@ export default function TeamSquadView({
     setUpdatingForm(true);
     setFormSummary(null);
     try {
+      const leagueForm = await fetchLeagueFormMap();
       const results = await Promise.all(
-        players.map((p) => fetchPlayerForm(p).then((f) => ({ id: p.id, f })).catch(() => null)),
+        players.map((p) => fetchPlayerForm(p, leagueForm).then((f) => ({ id: p.id, f })).catch(() => null)),
       );
       const { patches, updated, noData } = applyFormResults(results.filter((r) => r !== null));
       await Promise.all(patches);
@@ -415,9 +437,10 @@ export default function TeamSquadView({
     setResettingCustom(true);
     try {
       const manual = players.filter((p) => p.availabilityPctSource === 'manual');
+      const leagueForm = await fetchLeagueFormMap();
       const forms = await Promise.all(
         manual.map(async (p) => {
-          try { return { id: p.id, f: form[p.id] ?? (await fetchPlayerForm(p)) }; } catch { return null; }
+          try { return { id: p.id, f: form[p.id] ?? (await fetchPlayerForm(p, leagueForm)) }; } catch { return null; }
         }),
       );
       const found = forms.filter((r): r is { id: number; f: PlayerForm } => r !== null);
