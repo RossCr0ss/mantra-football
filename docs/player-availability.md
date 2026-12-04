@@ -51,6 +51,10 @@ A soft signal: the probability that the player starts. It is the start probabili
 
 A hand-set value (`availabilityPctSource` `manual`, or unknown) is used as is. A value suggested from recent form (`'suggested'`, see `availabilitySuggestion.ts`) is blended 60/40 with the minutes-based estimate. In the backtest (`docs/scoring-research.md`) having an availability for every player is worth more than any weight: ~3.7 points per tour.
 
+**Display:** an unset value is not 100 %. The Team page card shows `auto` + a grey `MINUTES` tag, and the Tour squad list shows the probability the score really used (`scoreBreakdown.availability`: hand-set, form blend or minutes estimate; the tooltip names the source) for everyone below 100 %.
+
+**Recent form (last 5 matches):** starts and minutes come from the lineups of the team's last 5 finished league matches — FotMob `matchDetails` (`content.lineup.{homeTeam,awayTeam}.{starters,subs}` + `content.playerStats[id]` → `parseMatchPlayers`, cached per match in `fotmob_match_players`) for FotMob leagues, the imported Sofascore snapshot for linked Ukrainian players (`getLeagueForm`, `lib/leagueForm.ts`; `playerData` is Turnstile-blocked). A player missing from a lineup counts as "did not play" (0 min); a match whose lineup could not be fetched is no evidence (`minutesPlayed: null`). The tour page turns this into the start % itself (`withFormSuggestions`: everyone without a hand-set value, source `suggested` → 60/40 blend with the minutes model), so it does not depend on visiting the Team page first. Ratings stay `null` for FotMob data, so the 40 % form-rating blend of the score is still off. Edge case: a player who joined the club recently has 0-minute matches from before the transfer.
+
 A 0% player is NOT blocked — they can still be manually selected. They just have a score of 0.
 
 ---

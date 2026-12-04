@@ -101,7 +101,12 @@ export function SquadRow({
   onToggle: () => void;
 }) {
   const blocked = isBlocked(player);
-  const availPct = player.availabilityPct ?? 100;
+  // The probability the score actually uses (hand-set value, form blend, or the minutes-based estimate) — not the stored value, which is unset for most players.
+  const startPct = Math.round(player.scoreBreakdown.availability);
+  const startSource = player.availabilityPctSource === 'manual' ? 'set by hand'
+    : player.availabilityPctSource === 'suggested' ? 'recent form blended with season minutes'
+    : player.availabilityPct != null ? 'set by hand'
+    : 'estimated from his share of the team\'s minutes';
   const fix = player.nextFixture;
   const diff = fix?.difficulty ?? null;
   const ds = diff !== null ? (DIFFICULTY_STYLE[diff] ?? DIFFICULTY_STYLE[3]) : null;
@@ -112,7 +117,7 @@ export function SquadRow({
     ? 'border-white/30 bg-white/8 ring-1 ring-white/15'
     : blocked
     ? 'border-red-500/15 bg-red-950/10 opacity-50 cursor-not-allowed'
-    : availPct < 50
+    : startPct < 50
     ? 'border-white/5 bg-gray-900/40 opacity-70 hover:opacity-90 hover:border-white/10'
     : 'border-white/8 bg-gray-900 hover:border-white/15 hover:bg-gray-800/50';
 
@@ -134,8 +139,13 @@ export function SquadRow({
           {isMain && (
             <span className="shrink-0 rounded bg-white px-1 py-0.5 text-[9px] font-bold text-gray-900">XI</span>
           )}
-          {!isMain && !blocked && availPct < 100 && (
-            <span className="shrink-0 rounded bg-blue-900/70 px-1 py-0.5 text-[9px] font-bold text-blue-400">{availPct}%</span>
+          {!isMain && !blocked && startPct < 100 && (
+            <span
+              title={`Start probability ${startPct}% — ${startSource}`}
+              className="shrink-0 rounded bg-blue-900/70 px-1 py-0.5 text-[9px] font-bold text-blue-400"
+            >
+              {startPct}%
+            </span>
           )}
           {player.lineupStatus === 'injured' && (
             <span className="shrink-0 rounded bg-red-900/70 px-1 py-0.5 text-[9px] font-bold text-red-400">INJ</span>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { planAvailabilityReset, suggestAvailabilityPct, summarizeRecentForm } from './availabilitySuggestion';
+import { planAvailabilityReset, suggestAvailabilityPct, summarizeRecentForm, withFormSuggestions } from './availabilitySuggestion';
+import { makePlayer } from './testUtils';
 import { makeForm } from './testUtils';
 
 describe('suggestAvailabilityPct', () => {
@@ -64,5 +65,32 @@ describe('planAvailabilityReset', () => {
     expect(planAvailabilityReset([{ id: 1, availabilityPctSource: 'manual' }], { 1: 0 })).toEqual([
       { playerId: 1, action: 'suggest', pct: 0 },
     ]);
+  });
+});
+
+describe('withFormSuggestions', () => {
+  const regular = [makeForm(), makeForm(), makeForm()];
+  const bench = [makeForm({ started: false, minutesPlayed: 0 }), makeForm({ started: false, minutesPlayed: 0 })];
+  const form = new Map([[1, regular], [2, bench], [3, regular], [4, regular], [5, [makeForm({ minutesPlayed: null })]]]);
+
+  it('suggests from the form for players without a value and refreshes a stored suggestion', () => {
+    const out = withFormSuggestions([
+      makePlayer({ id: 1 }),
+      makePlayer({ id: 2, availabilityPct: 100, availabilityPctSource: 'suggested' }),
+    ], form);
+    expect(out[0]).toMatchObject({ availabilityPct: 100, availabilityPctSource: 'suggested' });
+    expect(out[1]).toMatchObject({ availabilityPct: 0, availabilityPctSource: 'suggested' });
+  });
+
+  it('keeps hand-set values, including old ones without a source', () => {
+    const manual = makePlayer({ id: 3, availabilityPct: 40, availabilityPctSource: 'manual' });
+    const legacy = makePlayer({ id: 4, availabilityPct: 60 });
+    expect(withFormSuggestions([manual, legacy], form)).toEqual([manual, legacy]);
+  });
+
+  it('leaves players without usable form data untouched', () => {
+    const noData = makePlayer({ id: 5 });
+    const unknown = makePlayer({ id: 6, availabilityPct: 80, availabilityPctSource: 'suggested' });
+    expect(withFormSuggestions([noData, unknown], form)).toEqual([noData, unknown]);
   });
 });

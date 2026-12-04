@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchMatchOdds, fetchMatchCardEvents } from './matches';
+import { fetchMatchOdds, fetchMatchCardEvents, parseMatchPlayers, fetchMatchPlayers } from './matches';
 
 const fetchMock = vi.fn();
 beforeEach(() => vi.stubGlobal('fetch', fetchMock));
@@ -66,5 +66,67 @@ describe('fetchMatchCardEvents', () => {
     expect(await fetchMatchCardEvents('m')).toEqual([]);
     fetchMock.mockRejectedValue(new Error('x'));
     expect(await fetchMatchCardEvents('m')).toEqual([]);
+  });
+});
+
+// Shape of the real matchDetails payload as read by scripts/weights-research/fetch_data.py.
+const stat = (key: string, value: number) => ({ key, stat: { value } });
+const statsEntry = (o: Record<string, number>) => ({ stats: [{ stats: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, stat(k, v)])) }] });
+const details = {
+  content: {
+    lineup: {
+      homeTeam: {
+        id: 10,
+        starters: [
+          { id: 1, performance: { rating: 6.9 } },
+          { id: 2, performance: { substitutionEvents: [{ type: 'subOut', time: 79 }] } },   // no stats entry: leaves at 79'
+        ],
+        subs: [
+          { id: 3 },   // came on, has stats
+          { id: 4 },   // unused substitute: no stats entry
+        ],
+      },
+      awayTeam: { id: 20, starters: [{ id: 5 }], subs: [] },
+    },
+    playerStats: {
+      '1': statsEntry({ minutes_played: 90, goals: 1, assists: 0 }),
+      '3': statsEntry({ minutes_played: 23, assists: 1 }),
+      '5': statsEntry({ minutes_played: 90 }),
+    },
+  },
+};
+
+describe('parseMatchPlayers', () => {
+  it('reads starters, subs, minutes, goals and assists of both teams', () => {
+    const lines = parseMatchPlayers(details);
+    const by = (id: number) => lines.find((l) => l.playerId === id)!;
+    expect(lines).toHaveLength(5);
+    expect(by(1)).toEqual({ playerId: 1, teamId: 10, started: true, minutes: 90, goals: 1, assists: 0 });
+    expect(by(3)).toMatchObject({ teamId: 10, started: false, minutes: 23, assists: 1 });
+    expect(by(5)).toMatchObject({ teamId: 20, started: true, minutes: 90 });
+  });
+
+  it('credits a starter without a stats entry with his substitution time, an unused sub with 0 minutes', () => {
+    const lines = parseMatchPlayers(details);
+    expect(lines.find((l) => l.playerId === 2)!.minutes).toBe(79);
+    expect(lines.find((l) => l.playerId === 4)).toMatchObject({ started: false, minutes: 0 });
+  });
+
+  it('returns [] when the payload has no lineup or is malformed', () => {
+    expect(parseMatchPlayers({ content: {} })).toEqual([]);
+    expect(parseMatchPlayers(null)).toEqual([]);
+    expect(parseMatchPlayers({ content: { lineup: { homeTeam: { id: 1, starters: 'x' } } } })).toEqual([]);
+  });
+});
+
+describe('fetchMatchPlayers', () => {
+  it('parses a successful response', async () => {
+    respond(details);
+    expect(await fetchMatchPlayers('1')).toHaveLength(5);
+  });
+
+  it('throws on an HTTP error so the failure is never cached as an empty match', async () => {
+    respond({}, 401);
+    await expect(fetchMatchPlayers('1')).rejects.toThrow(/401/);
   });
 });

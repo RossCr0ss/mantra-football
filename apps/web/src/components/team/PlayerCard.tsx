@@ -105,6 +105,8 @@ export function PlayerCard({
   const returning = injury ? isReturningToday(injury) : false;
   const isBlocked = player.lineupStatus === 'injured' || player.lineupStatus === 'suspended';
   const displayPct = localPct ?? (player.availabilityPct ?? 100);
+  /** Nothing stored: the Tour estimates the start probability itself (share of team minutes), it is NOT 100 %. */
+  const isUnset = player.availabilityPct == null && localPct == null;
 
   const pg = effectivePositionGroup(player);
   const cardBorderClass =
@@ -287,9 +289,16 @@ export function PlayerCard({
                   >
                     AUTO
                   </span>
+                ) : isUnset ? (
+                  <span
+                    title="Not set — the Tour page estimates the start probability from his share of the team's minutes this season"
+                    className="rounded bg-gray-700 px-1.5 py-0.5 text-[8px] font-bold tracking-wide text-gray-300"
+                  >
+                    MINUTES
+                  </span>
                 ) : null}
-                <span className={`text-xs font-bold tabular-nums ${pctTextClass(displayPct)}`}>
-                  {displayPct}%
+                <span className={`text-xs font-bold tabular-nums ${isUnset ? 'text-gray-400' : pctTextClass(displayPct)}`}>
+                  {isUnset ? 'auto' : `${displayPct}%`}
                 </span>
               </div>
             </div>

@@ -20,6 +20,23 @@ export function suggestAvailabilityPct(allMatches: PlayerRecentMatch[]): number 
   return Math.round(pct / 5) * 5;
 }
 
+/**
+ * Start % for the tour straight from the current league form: every player without a hand-set value gets the fresh
+ * suggestion (source `suggested`, so the score blends it 60/40 with the minutes model). Without form data the stored
+ * value (or none) stays. The tour page uses this so it never depends on a stored suggestion from an earlier Team-page visit.
+ */
+export function withFormSuggestions<T extends SquadPlayer>(
+  players: T[],
+  formByPlayer: ReadonlyMap<number, PlayerRecentMatch[]>,
+): T[] {
+  return players.map((p) => {
+    // A stored value without the 'suggested' source is a hand-set one (older data has no source at all): keep it.
+    if (p.availabilityPct != null && p.availabilityPctSource !== 'suggested') return p;
+    const pct = suggestAvailabilityPct(formByPlayer.get(p.id) ?? []);
+    return pct == null ? p : { ...p, availabilityPct: pct, availabilityPctSource: 'suggested' as const };
+  });
+}
+
 export interface RecentFormSummary {
   goalsRecent: number;
   assistsRecent: number;

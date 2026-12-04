@@ -17,6 +17,7 @@ import { MODULES, effectiveScore, enrichPlayers, pickTopModules, type EnrichedPl
 import { isBlocked } from '@/lib/tourScoring';
 import { buildTourLogEntry } from '@/lib/tourLog';
 import { applyLiveInjuries } from '@/lib/liveInjuries';
+import { withFormSuggestions } from '@/lib/availabilitySuggestion';
 import { fetchJsonCached, CACHE_KEY } from '@/lib/clientCache';
 import { PitchView } from '@/components/tour/PitchView';
 import { MainCard, SquadRow, StatBadge, TourSkeleton } from '@/components/tour/TourCards';
@@ -34,6 +35,8 @@ export default function TourPage() {
   const [loadingOdds, setLoadingOdds] = useState(false);
   /** True once `players` were enriched with the final odds — the first auto-select waits for it (otherwise it runs on the weak table-difficulty fallback). */
   const [playersReady, setPlayersReady] = useState(false);
+  /** Last-5-matches form (minutes / starts) is still loading — the first auto-select waits for it like for the odds. */
+  const [loadingForm, setLoadingForm] = useState(true);
   const [mainIds, setMainIds] = useState<Set<number>>(new Set());
   const [selectedModule, setSelectedModule] = useState<string | null>(null);
   const [appliedModule, setAppliedModule] = useState<string | null>(null);
@@ -61,9 +64,10 @@ export default function TourPage() {
 
   useEffect(() => {
     if (squad.length === 0) return;
-    setPlayers(enrichPlayers(squad, fixtures, analyticsMap, oddsMap, formMap));
-    setPlayersReady(!loadingOdds);
-  }, [squad, fixtures, analyticsMap, oddsMap, formMap, loadingOdds]);
+    // Start % from the current form (starts + minutes of the last 5 matches) for everyone without a hand-set value.
+    setPlayers(enrichPlayers(withFormSuggestions(squad, formMap), fixtures, analyticsMap, oddsMap, formMap));
+    setPlayersReady(!loadingOdds && !loadingForm);
+  }, [squad, fixtures, analyticsMap, oddsMap, formMap, loadingOdds, loadingForm]);
 
   // Auto-select once when players first load
   useEffect(() => {
@@ -131,16 +135,19 @@ export default function TourPage() {
         });
       }
 
+      setLoadingForm(true);
       fetchJsonCached<{ form?: Record<string, PlayerRecentMatch[]> }>(
         CACHE_KEY.form(leagueId), `/api/leagues/${leagueId}/form`, { refresh },
       )
         .then((d) => {
           const fMap = new Map<number, PlayerRecentMatch[]>();
           for (const [k, v] of Object.entries(d.form ?? {})) fMap.set(Number(k), v);
+          // one batch: form and "not loading" reach the enrich effect together
           setFormMap(fMap);
+          setLoadingForm(false);
         })
-        .catch(() => {});
-    }).catch(() => { setLoadingMain(false); setRefreshing(false); });
+        .catch(() => setLoadingForm(false));
+    }).catch(() => { setLoadingMain(false); setRefreshing(false); setLoadingForm(false); });
   }, [leagueId, refreshKey]);
 
   // ── Auto-select ───────────────────────────────────────────────────────────────
