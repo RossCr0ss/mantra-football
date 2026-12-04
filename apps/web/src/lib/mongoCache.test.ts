@@ -12,8 +12,8 @@ import { withCache, MIN_FORCE_REFRESH_MS } from './mongoCache';
 
 const TTL = { freshMs: 1_000, staleMs: 10_000 };
 const ageMs = (ms: number) => new Date(Date.now() - ms);
-const call = (fetcher: () => Promise<string>, forceRefresh = false) =>
-  withCache('c', { id: 1 }, TTL, fetcher, { forceRefresh });
+const call = <T = string>(fetcher: () => Promise<T>, forceRefresh = false) =>
+  withCache<T>('c', { id: 1 }, TTL, fetcher, { forceRefresh });
 
 beforeEach(() => { doc = null; vi.clearAllMocks(); });
 
@@ -54,6 +54,28 @@ describe('withCache', () => {
     doc = { data: [], cachedAt: ageMs(10) };
     const f = vi.fn().mockResolvedValue(['x']);
     expect(await withCache('c', { id: 1 }, TTL, f)).toEqual(['x']);
+  });
+
+  it('does not overwrite a good (stale) doc with an empty answer — foreground', async () => {
+    doc = { data: ['team'], cachedAt: ageMs(60_000) };
+    expect(await call(vi.fn().mockResolvedValue([] as string[]))).toEqual(['team']);
+    expect(doc?.data).toEqual(['team']);
+    expect(col.updateOne).not.toHaveBeenCalled();
+  });
+
+  it('does not overwrite a good doc with an empty answer — background refresh', async () => {
+    doc = { data: ['team'], cachedAt: ageMs(5_000) };
+    const f = vi.fn().mockResolvedValue([] as string[]);
+    expect(await call(f)).toEqual(['team']);
+    await vi.waitFor(() => expect(f).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 10));
+    expect(doc?.data).toEqual(['team']);
+    expect(col.updateOne).not.toHaveBeenCalled();
+  });
+
+  it('still stores an empty answer when there is nothing cached to lose', async () => {
+    expect(await call(vi.fn().mockResolvedValue([] as string[]))).toEqual([]);
+    expect(doc?.data).toEqual([]);
   });
 
   describe('forceRefresh', () => {

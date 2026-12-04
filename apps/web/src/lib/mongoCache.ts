@@ -111,7 +111,8 @@ export async function withCache<T>(
       if (!backgroundRefreshes.has(key)) {
         const p: Promise<void> = fetcher()
           .then((data) =>
-            col.updateOne(
+            // An empty answer (FotMob failing softly, e.g. HTTP 401 → []) must not replace good cached data.
+            isEmptyData(data) ? undefined : col.updateOne(
               filter as Parameters<typeof col.updateOne>[0],
               { $set: { ...filter, data, cachedAt: new Date() } },
               { upsert: true },
@@ -136,12 +137,20 @@ export async function withCache<T>(
     throw err;
   }
 
+  // Many fetchers swallow upstream failures and return [] instead of throwing. Never let that replace a good
+  // cached doc (it would erase the only copy of the data while the upstream is blocking us): serve the old one.
+  if (isEmptyData(data) && cached && !isEmptyArr(cached)) return cached.data;
+
   await col.updateOne(
     filter as Parameters<typeof col.updateOne>[0],
     { $set: { ...filter, data, cachedAt: new Date() } },
     { upsert: true },
   );
   return data;
+}
+
+function isEmptyData(data: unknown): boolean {
+  return Array.isArray(data) && data.length === 0;
 }
 
 /** Evicts a single cache document so the next call fetches fresh data. */
