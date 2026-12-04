@@ -12,6 +12,14 @@ describe('suggestAvailabilityPct', () => {
     expect(suggestAvailabilityPct([makeForm({ started: false, minutesPlayed: 0 }), makeForm({ started: false, minutesPlayed: null })])).toBe(0);
   });
 
+  it('has no opinion when only team results are known (minutesPlayed null) — never 0%', () => {
+    expect(suggestAvailabilityPct([makeForm({ started: false, minutesPlayed: null }), makeForm({ started: false, minutesPlayed: null })])).toBeNull();
+  });
+
+  it('ignores team-result-only entries mixed with real ones', () => {
+    expect(suggestAvailabilityPct([makeForm(), makeForm({ started: false, minutesPlayed: null })])).toBe(100);
+  });
+
   it('weights start rate and minutes equally and rounds to 5', () => {
     // 1/2 started (0.5), minutes 45/180... = (90+0)/(2*90)=0.5 → 50
     expect(suggestAvailabilityPct([makeForm(), makeForm({ started: false, minutesPlayed: 0 })])).toBe(50);

@@ -373,7 +373,22 @@ export default function TeamSquadView({
       nextForm[p.id] = entry.f;
 
       if (p.availabilityPctSource === 'manual') return p;
-      if (entry.f.suggestedPct == null) { noData += 1; return p; }
+      if (entry.f.suggestedPct == null) {
+        noData += 1;
+        // A suggested 0% with nothing to back it now is the leftover of a past bug (team results without minutes were read
+        // as "did not play"): drop it so the tour falls back to the minutes-based estimate instead of benching the player.
+        if (p.availabilityPctSource === 'suggested' && p.availabilityPct === 0) {
+          patches.push(
+            fetch('/api/squad', {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ leagueId, playerId: p.id, availabilityPct: null }),
+            }),
+          );
+          return { ...p, availabilityPct: undefined, availabilityPctSource: undefined };
+        }
+        return p;
+      }
       if (entry.f.suggestedPct === (p.availabilityPct ?? 100) && p.availabilityPctSource === 'suggested') return p;
 
       updated += 1;

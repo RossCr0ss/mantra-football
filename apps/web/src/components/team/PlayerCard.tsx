@@ -185,7 +185,7 @@ export function PlayerCard({
             {form.matches.length === 0
               ? 'No recent data'
               : form.matches.every((m) => m.minutesPlayed === null)
-                ? 'team results · Sync Sofascore for minutes'
+                ? 'team results'
                 : player.positionGroup === 'GK'
                   ? `${form.cleanSheetsRecent}/${form.matches.length} CS`
                   : `${form.goalsRecent}g ${form.assistsRecent}a`}

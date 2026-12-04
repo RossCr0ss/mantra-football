@@ -4,9 +4,12 @@ import type { PlayerRecentMatch } from '@/lib/fotmob';
 /**
  * Start % suggestion from recent league form: half weight on how often the
  * player started, half on how many minutes they actually got when they played.
- * Returns null when there's no data to have an opinion on (leaves existing value alone).
+ * Returns null when there's no per-player data to have an opinion on (matches with `minutesPlayed: null` are ignored).
  */
-export function suggestAvailabilityPct(matches: PlayerRecentMatch[]): number | null {
+export function suggestAvailabilityPct(allMatches: PlayerRecentMatch[]): number | null {
+  // `minutesPlayed === null` = only the TEAM's result is known (no per-player data): no evidence either way. Counting it as
+  // "did not play" would suggest 0% for every player of a league without synced minutes.
+  const matches = allMatches.filter((m) => m.minutesPlayed !== null);
   if (matches.length === 0) return null;
 
   const startRate = matches.filter((m) => m.started).length / matches.length;
