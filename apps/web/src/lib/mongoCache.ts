@@ -86,7 +86,7 @@ export async function withCache<T>(
   filter: Record<string, unknown>,
   ttl: CacheTTL,
   fetcher: () => Promise<T>,
-  { forceRefresh = false }: { forceRefresh?: boolean } = {},
+  { forceRefresh = false, nullIsValid = false }: { forceRefresh?: boolean; nullIsValid?: boolean } = {},
 ): Promise<T> {
   const db = await getDb();
   const col = db.collection<CacheDoc<T>>(collection);
@@ -111,8 +111,8 @@ export async function withCache<T>(
       if (!backgroundRefreshes.has(key)) {
         const p: Promise<void> = fetcher()
           .then((data) =>
-            // An empty answer (FotMob failing softly, e.g. HTTP 401 → []) must not replace good cached data.
-            isEmptyData(data) ? undefined : col.updateOne(
+            // An empty answer (FotMob failing softly, e.g. HTTP 401 → [] / null) must not replace good cached data.
+            isNothing(data, nullIsValid) ? undefined : col.updateOne(
               filter as Parameters<typeof col.updateOne>[0],
               { $set: { ...filter, data, cachedAt: new Date() } },
               { upsert: true },
@@ -137,9 +137,10 @@ export async function withCache<T>(
     throw err;
   }
 
-  // Many fetchers swallow upstream failures and return [] instead of throwing. Never let that replace a good
-  // cached doc (it would erase the only copy of the data while the upstream is blocking us): serve the old one.
-  if (isEmptyData(data) && cached && !isEmptyArr(cached)) return cached.data;
+  // Many fetchers swallow upstream failures and return [] / null instead of throwing. Never let that replace a good
+  // cached doc (it would erase the only copy — e.g. the current season id — while the upstream is blocking us):
+  // serve the old one. `nullIsValid` is for caches where null is a real answer (e.g. "no odds for this match").
+  if (isNothing(data, nullIsValid) && cached && cached.data != null && !isEmptyArr(cached)) return cached.data;
 
   await col.updateOne(
     filter as Parameters<typeof col.updateOne>[0],
@@ -149,8 +150,9 @@ export async function withCache<T>(
   return data;
 }
 
-function isEmptyData(data: unknown): boolean {
-  return Array.isArray(data) && data.length === 0;
+/** An empty array, or null/undefined unless null is a legitimate value for this cache. */
+function isNothing(data: unknown, nullIsValid: boolean): boolean {
+  return (Array.isArray(data) && data.length === 0) || (!nullIsValid && data == null);
 }
 
 /** Evicts a single cache document so the next call fetches fresh data. */

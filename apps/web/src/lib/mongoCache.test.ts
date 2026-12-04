@@ -78,6 +78,20 @@ describe('withCache', () => {
     expect(doc?.data).toEqual([]);
   });
 
+  it('does not overwrite a good doc with null either (e.g. the season id when FotMob answers 401)', async () => {
+    doc = { data: '36781', cachedAt: ageMs(60_000) };
+    expect(await call(vi.fn().mockResolvedValue(null as unknown as string))).toBe('36781');
+    expect(doc?.data).toBe('36781');
+  });
+
+  it('stores null when null is a valid answer for the cache, and when nothing good is cached', async () => {
+    doc = { data: 'odds', cachedAt: ageMs(60_000) };
+    expect(await withCache('c', { id: 1 }, TTL, async () => null, { nullIsValid: true })).toBeNull();
+    expect(doc?.data).toBeNull();
+    doc = { data: null, cachedAt: ageMs(60_000) };
+    expect(await call(vi.fn().mockResolvedValue('fresh'))).toBe('fresh');
+  });
+
   describe('forceRefresh', () => {
     it('refetches when the doc is older than the minimum interval', async () => {
       doc = { data: 'old', cachedAt: ageMs(MIN_FORCE_REFRESH_MS + 1_000) };

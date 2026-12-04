@@ -170,7 +170,7 @@ export function getMatchOddsCached(
     { matchId },
     CACHE_TTL.ODDS,
     () => fetchMatchOdds(matchId),
-    opts,
+    { ...opts, nullIsValid: true }, // null = no odds offered, a real answer
   );
 }
 
