@@ -17,6 +17,9 @@ export default function SofascoreSyncButton({ leagueId }: { leagueId: number }) 
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
   const [lastSync, setLastSync] = useState<string | null>(null);
+  // Sofascore answers 403 to browsers on other origins (observed for the deployed domain), so only localhost can sync.
+  const [isLocal, setIsLocal] = useState(true);
+  useEffect(() => { setIsLocal(['localhost', '127.0.0.1'].includes(window.location.hostname)); }, []);
 
   useEffect(() => {
     if (!league?.sofascoreTournamentId) return;
@@ -48,6 +51,17 @@ export default function SofascoreSyncButton({ leagueId }: { leagueId: number }) 
     } finally {
       setBusy(false);
     }
+  }
+
+  if (!isLocal) {
+    return (
+      <span
+        title="Sofascore only allows this from localhost. Sync there, export the snapshot and deploy (docs/sofascore.md) — this deployment already serves the bundled data."
+        className="cursor-help rounded-lg px-3 py-1.5 text-xs font-semibold text-gray-600"
+      >
+        Sync on localhost
+      </span>
+    );
   }
 
   return (
