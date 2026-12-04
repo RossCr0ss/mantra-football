@@ -100,6 +100,9 @@ Reading it: one point of rating above 6 moves the expected points by only 0.03�
 
 ---
 
+## Input freshness
+The score is only as good as its inputs. The Tour page therefore shows a banner (`lib/dataFreshness.ts`) when the schedule is stale, there are no upcoming fixtures (blank gameweek ⇒ `startProb = 0`), or odds are mostly missing — see `app/league/[id]/tour/CLAUDE.md`.
+
 ## Start probability
 
 ```

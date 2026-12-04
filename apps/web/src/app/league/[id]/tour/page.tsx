@@ -21,6 +21,8 @@ import { fetchJsonCached, CACHE_KEY } from '@/lib/clientCache';
 import { PitchView } from '@/components/tour/PitchView';
 import { MainCard, SquadRow, StatBadge, TourSkeleton } from '@/components/tour/TourCards';
 import { TacticOptions } from '@/components/tour/TacticOptions';
+import { DataFreshnessBanner } from '@/components/tour/DataFreshnessBanner';
+import { assessTourFreshness } from '@/lib/dataFreshness';
 
 export default function TourPage() {
   const params = useParams<{ id: string }>();
@@ -48,6 +50,7 @@ export default function TourPage() {
   const [isCalculating, startCalculation] = useTransition();
 
   const [fixtures, setFixtures]     = useState<Record<number, TeamFixture[]>>({});
+  const [fixturesCachedAt, setFixturesCachedAt] = useState<string | null>(null);
   const [analyticsMap, setAnalyticsMap] = useState<Map<number, PlayerAnalytics>>(new Map());
   const [oddsMap, setOddsMap]       = useState<Map<string, FixtureOdds | null>>(new Map());
   const [formMap, setFormMap]       = useState<Map<number, PlayerRecentMatch[]>>(new Map());
@@ -88,7 +91,7 @@ export default function TourPage() {
       fetch(`/api/squad?leagueId=${leagueId}`).then((r) => r.json()),
       // Live injuries are not session-cached (the user can mark players "Healed" on other pages); a failure is non-fatal.
       fetch(`/api/leagues/${leagueId}/injuries`).then((r) => (r.ok ? r.json() : { injuries: {} })).catch(() => ({ injuries: {} })),
-      fetchJsonCached<{ fixtures?: Record<number, TeamFixture[]> }>(
+      fetchJsonCached<{ fixtures?: Record<number, TeamFixture[]>; cachedAt?: string | null }>(
         CACHE_KEY.fixtures(leagueId), `/api/leagues/${leagueId}/fixtures`, { refresh },
       ),
       fetchJsonCached<{ players?: PlayerAnalytics[] }>(
@@ -104,6 +107,7 @@ export default function TourPage() {
 
       setSquad(loadedSquad);
       setFixtures(loadedFixtures);
+      setFixturesCachedAt(fixtureData.cachedAt ?? null);
       setAnalyticsMap(aMap);
       setLoadingMain(false);
       setRefreshing(false);
@@ -302,6 +306,19 @@ export default function TourPage() {
         </div>
 
         <LeagueNav leagueId={leagueId} />
+
+        {!loadingMain && (
+          <DataFreshnessBanner
+            issues={assessTourFreshness({
+              fixtures,
+              cachedAt: fixturesCachedAt,
+              odds: loadingOdds ? null : {
+                total: oddsMap.size,
+                missing: Array.from(oddsMap.values()).filter((o) => o === null).length,
+              },
+            })}
+          />
+        )}
 
         {/* Formation chips */}
         <div className="space-y-2">

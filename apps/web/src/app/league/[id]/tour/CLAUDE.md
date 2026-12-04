@@ -15,6 +15,9 @@ Page: `page.tsx` (UI + data loading only). Logic lives in `lib/`:
 - Auto-select shows the **top 3 tactics** (`components/tour/TacticOptions.tsx`): the best is applied, clicking another card puts its XI on the pitch (`applySuggestion`). A pinned formation chip → a single suggestion, the cards are hidden.
 - Each auto-select without a pinned formation POSTs a snapshot (`buildTourLogEntry`, `lib/tourLog.ts`) to `/api/leagues/[id]/tour-log` (one document per league + round, the last one wins) — always the #1 suggestion.
 
+## Data freshness banner
+`components/tour/DataFreshnessBanner.tsx` ← `lib/dataFreshness.ts` (`assessTourFreshness`, pure): red when a team's "next match" is already in the past in our schedule (FotMob `www` could not be refreshed), when no team has an upcoming fixture (every score is 0), or the schedule is > 72 h old; amber for 24–72 h, or when ≥ half of the matches have no bookmaker odds. Inputs: `cachedAt` of `/api/leagues/[id]/fixtures` + the loaded odds. Injury / card freshness is not checked yet.
+
 ## Fixture difficulty (last-resort fallback)
 Order of match context in `calcScore`: bookmaker odds → own model (`fix.strength`, Elo + xG form, `docs/scoring.md`) → the table difficulty below.
 
