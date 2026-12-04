@@ -55,4 +55,4 @@ Verified against per-match FotMob data (Haaland, PL 2025/26: 59 shots on target 
 `calcScore` no longer reads any of the unreliable fields (see `docs/scoring.md`), but the Analytics page still shows them. Fix: verify each key's `StatValue`/`SubStatValue`/per-90 meaning against match data, derive totals (`per90 × minutes / 90`), then invalidate the `fotmob_all_stats` cache.
 
 ## 11. Ideas from the weights research
-See "Ideas not done" in `docs/scoring-research.md` — per-player recent matches via the unauthenticated `matchDetails` endpoint (best lever for start probability), expected-value defence bonus, bench model.
+See "Ideas not done" in `docs/scoring-research.md` — expected-value defence bonus, bench model. (Per-player recent matches via FotMob `matchDetails` is not possible: the app is blocked on FotMob's `www` API, form comes from the Sofascore snapshot.)

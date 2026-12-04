@@ -31,7 +31,6 @@ import {
   fetchPlayerRichStats,
   fetchPlayerCurrentTeam,
   fetchMatchCardEvents,
-  fetchMatchPlayers,
   searchFotMobPlayer,
   fetchPlayerPrimaryPosition,
   type FotMobTeam,
@@ -43,7 +42,6 @@ import {
   type PlayerCurrentTeam,
   type FotMobSearchResult,
   type MatchCardEvent,
-  type MatchPlayerLine,
 } from './fotmob';
 import { withCache, CACHE_TTL } from './mongoCache';
 
@@ -242,19 +240,6 @@ export function getMatchCardEventsCached(
     async () => ({ cards: await fetchMatchCardEvents(matchId) }),
     opts,
   ).then((r) => (Array.isArray(r) ? (r as unknown as MatchCardEvent[]) : r.cards ?? []));
-}
-
-// ─── Match appearances (last-5-matches form without the blocked playerData endpoint) ──────────────
-
-// Wrapped in an object like the card events (an empty lineup must stay cached). A failed fetch throws and is not stored.
-export function getMatchPlayersCached(matchId: string, opts?: Opts): Promise<MatchPlayerLine[]> {
-  return withCache<{ players: MatchPlayerLine[] }>(
-    'fotmob_match_players',
-    { matchId },
-    CACHE_TTL.MATCH_CARDS,
-    async () => ({ players: await fetchMatchPlayers(matchId) }),
-    opts,
-  ).then((r) => (Array.isArray(r) ? (r as unknown as MatchPlayerLine[]) : r.players ?? []));
 }
 
 // ─── Player form (recent 5 matches) ──────────────────────────────────────────

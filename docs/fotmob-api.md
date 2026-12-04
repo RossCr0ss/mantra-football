@@ -309,8 +309,6 @@ All image URLs are constructed from IDs — never stored in the database.
 | `ParticiantId` is a typo in FotMob API | Code looks like a typo | It's correct — FotMob's field is misspelled |
 | `primarySeasonId` is a number in JSON | Wrong type if used as string | Always `String(seasonId)` when passing to stat endpoints |
 
-### GET `/api/data/matchDetails?matchId={id}` — lineups, team xG
-
-Lineups (`parseMatchPlayers`, feeds the last-5-matches form): `content.lineup.{homeTeam,awayTeam}` = `{ id, starters[], subs[] }`, each player `{ id, performance: { rating, substitutionEvents: [{ type: 'subIn'|'subOut', time }] } }`; minutes/goals/assists are in `content.playerStats[playerId]` (`stats[].stats{}` entries `{ key, stat: { value } }`, keys `minutes_played`, `goals`, `assists`). An unused substitute has no `playerStats` entry. Shape as read by `scripts/weights-research/fetch_data.py` (3,100+ matches); the endpoint answered 401 to a bare request outside the app, so verify it still works in the app (`/api/leagues/[id]/form`).
+### GET `/api/data/matchDetails?matchId={id}` — team xG
 
 Used by: `fetchMatchCardEvents` (cards) and `fetchMatchXg` (team xG, feeds `lib/teamRatings.ts`). Team xG is `content.stats.Periods.All.stats[].stats[]` with `key: "expected_goals"`, whose `stats` is `["1.88", "0.20"]` (home, away; strings; the same key also appears in a period block with `[null, null]`). It equals the sum of the players' `expected_goals` in `content.playerStats`. Leagues/matches without xG data have no such entry.

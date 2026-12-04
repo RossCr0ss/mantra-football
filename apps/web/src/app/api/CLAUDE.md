@@ -10,7 +10,7 @@ Route handlers are thin: parse id → call a `*Cached` function (`lib/fotmobCach
 | `/api/leagues/[id]/analytics` | GET | Season stats for saved squad (team stats + rating + 19 CDN categories via `getLeagueAllPlayerStatsCached`); exports `PlayerAnalytics` type |
 | `/api/leagues/[id]/fixtures` | GET | Upcoming fixture per squad team (`fixturesCache`), with `strength` (own Elo + xG model, `teamRatings.ts`) once the league's ratings exist |
 | `/api/leagues/[id]/sofascore` | GET, POST | Sofascore import status / store parsed matches posted by the browser sync (leagues with `sofascoreTournamentId` only; payload re-validated) |
-| `/api/leagues/[id]/form` | GET | Last 5 team matches per squad player (`lib/leagueForm.ts`) with minutes/starts/goals/assists from the match lineups (first call per league fetches ~50 matches, then cached); Sofascore leagues add ratings |
+| `/api/leagues/[id]/form` | GET | Last 5 team matches per squad player (`lib/leagueForm.ts`); Sofascore leagues add minutes/ratings/starts |
 | `/api/leagues/[id]/injuries` | GET | Active injuries of the saved squad `{ injuries: Record<playerId, PlayerInjuryInfo> }` (override → live FotMob flag; healthy players omitted; "healed" overrides are included with `cleared: true`, so clients must filter with `isInjuryActive`). Used by the tour page via `applyLiveInjuries` |
 | `/api/leagues/[id]/suspensions` | GET | Suspension / yellow-card info (cards from match events; `officialBan` overlay for squad players when the league has `suspensionSource`) + `yellowCardBanThreshold` |
 | `/api/leagues/[id]/mantra-positions` | GET | Official Mantra positions for the tournament |

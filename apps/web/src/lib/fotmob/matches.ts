@@ -1,5 +1,5 @@
 import { fotmobFetch } from './http';
-import type { FixtureOdds, MatchCardEvent, MatchPlayerLine } from './types';
+import type { FixtureOdds, MatchCardEvent } from './types';
 
 /**
  * Card events for a single finished match, from the match-detail endpoint's
@@ -33,71 +33,6 @@ export async function fetchMatchCardEvents(matchId: string): Promise<MatchCardEv
   } catch {
     return [];
   }
-}
-
-type RawRecord = Record<string, unknown>;
-const asRecord = (v: unknown): RawRecord | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as RawRecord) : null);
-
-/** Flattens a `content.playerStats[id]` entry (groups of `{ key, stat: { value } }`) into key → number. */
-function flatPlayerStats(entry: unknown): Record<string, number> {
-  const out: Record<string, number> = {};
-  const groups = asRecord(entry)?.stats;
-  if (!Array.isArray(groups)) return out;
-  for (const g of groups) {
-    for (const v of Object.values(asRecord(asRecord(g)?.stats) ?? {})) {
-      const item = asRecord(v);
-      const value = asRecord(item?.stat)?.value;
-      if (typeof item?.key === 'string' && typeof value === 'number') out[item.key] = value;
-    }
-  }
-  return out;
-}
-
-/**
- * Every player of a finished match with starter flag, minutes, goals and assists, from the match-detail
- * `content.lineup.{homeTeam,awayTeam}.{starters,subs}` and `content.playerStats[id]` (minutes: `minutes_played`).
- * Substitutes without a stats entry did not play (0 min); a starter without one is credited with 90 minutes, or
- * the time of his substitution. Returns [] when the payload has no lineup (nothing is known about the match).
- */
-export function parseMatchPlayers(data: unknown): MatchPlayerLine[] {
-  const content = asRecord(asRecord(data)?.content);
-  const lineup = asRecord(content?.lineup);
-  const stats = asRecord(content?.playerStats) ?? {};
-  const lines: MatchPlayerLine[] = [];
-  for (const side of ['homeTeam', 'awayTeam']) {
-    const team = asRecord(lineup?.[side]);
-    if (!team) continue;
-    for (const [group, started] of [['starters', true], ['subs', false]] as const) {
-      const players = team[group];
-      if (!Array.isArray(players)) continue;
-      for (const p of players) {
-        const pl = asRecord(p);
-        const playerId = Number(pl?.id);
-        if (!pl || !Number.isFinite(playerId)) continue;
-        const flat = flatPlayerStats(stats[String(playerId)]);
-        let minutes = flat.minutes_played;
-        if (minutes === undefined) {
-          const subOut = (asRecord(pl.performance)?.substitutionEvents as RawRecord[] | undefined)?.find((e) => e?.type === 'subOut');
-          minutes = started ? (typeof subOut?.time === 'number' ? subOut.time : 90) : 0;
-        }
-        lines.push({
-          playerId, teamId: Number(team.id), started, minutes: Math.max(0, minutes),
-          goals: flat.goals ?? 0, assists: flat.assists ?? 0,
-        });
-      }
-    }
-  }
-  return lines;
-}
-
-/**
- * Appearances of a finished match (see `parseMatchPlayers`). Throws on a network / HTTP error — unlike the
- * card-event fetcher it must never turn a failure into an "empty match" that then gets cached.
- */
-export async function fetchMatchPlayers(matchId: string): Promise<MatchPlayerLine[]> {
-  const res = await fotmobFetch(`https://www.fotmob.com/api/data/matchDetails?matchId=${matchId}`);
-  if (!res.ok) throw new Error(`matchDetails ${matchId}: HTTP ${res.status}`);
-  return parseMatchPlayers(await res.json());
 }
 
 /**

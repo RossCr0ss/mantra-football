@@ -130,18 +130,6 @@ export interface PlayerRecentMatch {
   started: boolean;
 }
 
-/** One player's appearance in a finished match (from the match-detail lineup + player stats). */
-export interface MatchPlayerLine {
-  playerId: number;
-  teamId: number;
-  /** In the starting XI. */
-  started: boolean;
-  /** Minutes on the pitch; 0 for an unused substitute. */
-  minutes: number;
-  goals: number;
-  assists: number;
-}
-
 export interface FixtureTeam {
   id: number;
   name: string;
