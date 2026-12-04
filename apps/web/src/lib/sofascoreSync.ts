@@ -47,7 +47,7 @@ export async function syncSofascore(opts: SyncOptions): Promise<SyncResult> {
     const res = await fetchImpl(`${SOFASCORE_API}${path}`);
     if (res.status === 403 || res.status === 429) {
       throw new SofascoreBlockedError(
-        `Sofascore refused the request (HTTP ${res.status}). Try again later, or use the console script in docs/sofascore.md.`,
+        `Sofascore refused the request (HTTP ${res.status}). It may only accept some origins (it worked from localhost): sync there and copy the data, or use the console script — see docs/sofascore.md.`,
       );
     }
     if (res.status === 404) throw new SofascoreNotFoundError(`Sofascore HTTP 404 for ${path}`);

@@ -18,6 +18,12 @@ Sofascore answers **server-side** requests with HTTP 403 (checked from Node and 
 Click it after matchdays; a second click with nothing new says "Up to date". If Sofascore refuses the browser too (403/429) the button shows the reason.
 We do not try to evade the block (no header tricks, no proxies, no headless browsers). **It is a snapshot** — ratings only change when someone syncs.
 
+### The button works from localhost but gets 403 on the production domain
+Observed (Dec 2026): from `localhost` the browser reads Sofascore fine, from the deployed domain it gets 403. We cannot see why (Sofascore decides — likely
+per-origin); we do not work around it. Workflow: **sync on localhost, then copy the data to the production database**:
+`TARGET_MONGODB_URI=<prod uri> node scripts/sofascore/copy.ts` (source = the local DB from `apps/web/.env.local`; upsert only; `--dry-run` counts).
+Production only reads `sofascore_matches`, so nothing else is needed there.
+
 ### Fallback without the button
 `scripts/sofascore/collect.browser.js` (paste into the DevTools console on sofascore.com → downloads a JSON file) +
 `node scripts/sofascore/import.ts <file.json> [--dry-run]` (Node ≥ 22.18, `MONGODB_URI` from `apps/web/.env.local`) do the same through a file.
