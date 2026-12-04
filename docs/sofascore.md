@@ -18,18 +18,22 @@ Sofascore answers **server-side** requests with HTTP 403 (checked from Node and 
 Click it after matchdays; a second click with nothing new says "Up to date". If Sofascore refuses the browser too (403/429) the button shows the reason.
 We do not try to evade the block (no header tricks, no proxies, no headless browsers). **It is a snapshot** — ratings only change when someone syncs.
 
-### The button works from localhost but gets 403 on the production domain
-Observed (Dec 2026): from `localhost` the browser reads Sofascore fine, from the deployed domain it gets 403. We cannot see why (Sofascore decides — likely
-per-origin); we do not work around it. Workflow: **sync on localhost, then copy the data to the production database**:
-`TARGET_MONGODB_URI=<prod uri> node scripts/sofascore/copy.ts` (source = the local DB from `apps/web/.env.local`; upsert only; `--dry-run` counts).
-Production only reads `sofascore_matches`, so nothing else is needed there.
+### Production without any database writes: the bundled snapshot
+The button works from `localhost` but gets 403 from the deployed domain (observed Dec 2026; Sofascore decides — likely per-origin — and we do not work
+around it). So production reads a **snapshot committed to the repo**: `apps/web/src/data/sofascore-441.json` (`lib/sofascoreSnapshot.ts`).
+`getSofascoreMatches` merges it with `sofascore_matches` (the database wins per `eventId`; only the newest season is used), so production works with an
+empty database and local dev picks up fresh syncs immediately.
+
+Update loop after matchdays: **click Sync Sofascore on localhost → `node scripts/sofascore/export.ts` → commit the JSON → deploy.**
+(~800 KB for 14 rounds, ~1.7 MB for a full season. The bundled data is public match statistics; keep the repo private if Sofascore's terms matter to you.)
+Alternative that writes to the production database instead: `TARGET_MONGODB_URI=<uri> node scripts/sofascore/copy.ts` (`--dry-run` counts).
 
 ### Fallback without the button
 `scripts/sofascore/collect.browser.js` (paste into the DevTools console on sofascore.com → downloads a JSON file) +
 `node scripts/sofascore/import.ts <file.json> [--dry-run]` (Node ≥ 22.18, `MONGODB_URI` from `apps/web/.env.local`) do the same through a file.
 
 ## Data model
-Collection **`sofascore_matches`** — one document per finished match, key `{ leagueId, eventId }`, index `{ leagueId, seasonId }`, plus `importedAt`.
+Collection **`sofascore_matches`** (plus the bundled snapshot with the same shape) — one document per finished match, key `{ leagueId, eventId }`, index `{ leagueId, seasonId }`, plus `importedAt`.
 Shape: `SofascoreMatch` in `lib/sofascore.ts` (header + `players: SofascorePlayerRow[]`: `rating`, `minutes`, `started`, `goals`,
 `assists`, `birthDate`, …). The newest `seasonId` present for the league is the one used.
 

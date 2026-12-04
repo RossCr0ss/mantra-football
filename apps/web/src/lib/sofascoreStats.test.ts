@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SofascoreMatch, SofascorePlayerRow } from './sofascore';
-import { enrichFormWithSofascore, linkSofascoreToSquad, sofascoreSeasonStats } from './sofascoreStats';
+import { enrichFormWithSofascore, linkSofascoreToSquad, mergeSofascoreMatches, sofascoreSeasonStats } from './sofascoreStats';
 import { makeForm } from './testUtils';
 
 const row = (over: Partial<SofascorePlayerRow> & { playerId: number; name: string; teamId: number }): SofascorePlayerRow => ({
@@ -85,5 +85,25 @@ describe('enrichFormWithSofascore', () => {
   it('leaves a match that was never imported untouched', () => {
     const f = makeForm({ date: iso(T0 + 30 * day), rating: null, minutesPlayed: null });
     expect(enrichFormWithSofascore([f], links.get(101)!)).toEqual([f]);
+  });
+});
+
+describe('mergeSofascoreMatches', () => {
+  const m = (eventId: number, seasonId: number, round: number): SofascoreMatch => ({ ...match(eventId, T0, []), seasonId, round });
+
+  it('unions by eventId and lets the primary (database) copy win', () => {
+    const out = mergeSofascoreMatches([m(2, 1, 99), m(3, 1, 3)], [m(1, 1, 1), m(2, 1, 2)]);
+    expect(out.map((x) => [x.eventId, x.round]).sort()).toEqual([[1, 1], [2, 99], [3, 3]]);
+  });
+
+  it('keeps only the newest season, so an old snapshot never mixes into the current one', () => {
+    const out = mergeSofascoreMatches([m(5, 2, 1)], [m(1, 1, 1), m(2, 1, 2)]);
+    expect(out.map((x) => x.eventId)).toEqual([5]);
+  });
+
+  it('works with either side empty', () => {
+    expect(mergeSofascoreMatches([], [m(1, 1, 1)])).toHaveLength(1);
+    expect(mergeSofascoreMatches([m(1, 1, 1)], [])).toHaveLength(1);
+    expect(mergeSofascoreMatches([], [])).toEqual([]);
   });
 });

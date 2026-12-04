@@ -2,14 +2,15 @@ import { getDb } from '@/lib/mongodb';
 import { LEAGUES } from '@/lib/leagues';
 import type { SofascoreMatch } from '@/lib/sofascore';
 import {
-  linkSofascoreToSquad, sofascoreSeasonStats, enrichFormWithSofascore,
+  linkSofascoreToSquad, sofascoreSeasonStats, enrichFormWithSofascore, mergeSofascoreMatches,
   type LinkedPlayer, type SquadRef, type SofascoreSeasonStats,
 } from '@/lib/sofascoreStats';
 import type { PlayerRecentMatch } from '@/lib/fotmob';
+import { getBundledSofascoreMatches } from '@/lib/sofascoreSnapshot';
 
 /**
- * Reads the Sofascore matches imported by `scripts/sofascore/import.ts` (collection `sofascore_matches`, one document
- * per finished match). Sofascore blocks server requests, so this is a snapshot, not a live cache — no TTL, no refetch.
+ * Reads the Sofascore matches: collection `sofascore_matches` (written by the sync button / `scripts/sofascore/import.ts`)
+ * merged with the snapshot bundled in the repo. Sofascore blocks server requests, so this is a snapshot, not a live cache.
  * Only for leagues with `sofascoreTournamentId` in leagues.ts; every function returns "nothing" for other leagues
  * or when nothing was imported, so callers fall back to FotMob unchanged.
  */
@@ -24,9 +25,10 @@ export interface SofascoreImportStatus {
 
 /** What is already imported for the league's newest season. */
 export async function getSofascoreImportStatus(leagueId: number): Promise<SofascoreImportStatus> {
-  const docs = await getSofascoreMatches(leagueId) as (SofascoreMatch & { importedAt?: Date })[];
-  const last = docs.reduce<number>((t, d) => Math.max(t, d.importedAt ? new Date(d.importedAt).getTime() : 0), 0);
-  return { matchCount: docs.length, eventIds: docs.map((d) => d.eventId), lastImportedAt: last ? new Date(last).toISOString() : null };
+  const fromDb = await getDbMatches(leagueId).catch(() => []);
+  const all = mergeSofascoreMatches(fromDb, getBundledSofascoreMatches(leagueId));
+  const last = fromDb.reduce<number>((t, d) => Math.max(t, d.importedAt ? new Date(d.importedAt).getTime() : 0), 0);
+  return { matchCount: all.length, eventIds: all.map((m) => m.eventId), lastImportedAt: last ? new Date(last).toISOString() : null };
 }
 
 /** Upserts matches by { leagueId, eventId } (re-importing refreshes them). Returns how many were written. */
@@ -47,10 +49,18 @@ export function usesSofascore(leagueId: number): boolean {
   return LEAGUES.find((l) => l.id === leagueId)?.sofascoreTournamentId != null;
 }
 
-/** Matches of the newest imported season of the league (empty when none). */
+/**
+ * Matches of the newest season for the league: the database (`sofascore_matches`) merged over the bundled snapshot
+ * (`sofascoreSnapshot.ts`). A database failure or an empty database falls back to the snapshot alone.
+ */
 export async function getSofascoreMatches(leagueId: number): Promise<SofascoreMatch[]> {
   if (!usesSofascore(leagueId)) return [];
-  const col = (await getDb()).collection<SofascoreMatch>(SOFASCORE_COLLECTION);
+  const fromDb = await getDbMatches(leagueId).catch(() => []);
+  return mergeSofascoreMatches(fromDb, getBundledSofascoreMatches(leagueId));
+}
+
+async function getDbMatches(leagueId: number): Promise<(SofascoreMatch & { importedAt?: Date })[]> {
+  const col = (await getDb()).collection<SofascoreMatch & { importedAt?: Date }>(SOFASCORE_COLLECTION);
   const latest = await col.find({ leagueId }, { projection: { seasonId: 1 } }).sort({ seasonId: -1 }).limit(1).next();
   if (!latest) return [];
   return col.find({ leagueId, seasonId: latest.seasonId }, { projection: { _id: 0 } }).toArray();
