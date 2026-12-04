@@ -48,6 +48,11 @@ export function usesSofascore(leagueId: number): boolean {
   return LEAGUES.find((l) => l.id === leagueId)?.sofascoreTournamentId != null;
 }
 
+/** Sofascore is also the source of player ratings (Ukraine) — see `sofascoreRatings` in leagues.ts. */
+export function usesSofascoreRatings(leagueId: number): boolean {
+  return LEAGUES.find((l) => l.id === leagueId)?.sofascoreRatings === true;
+}
+
 /**
  * Matches of the newest season for the league: the database (`sofascore_matches`) merged over the bundled snapshot
  * (`sofascoreSnapshot.ts`). A database failure or an empty database falls back to the snapshot alone.

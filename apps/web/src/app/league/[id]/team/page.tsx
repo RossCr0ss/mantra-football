@@ -9,7 +9,6 @@ import { getPlayerInjuriesBatch } from '@/lib/injuries';
 import { isInjuryListed } from '@/lib/injuryDate';
 import { getPlayerFormCached } from '@/lib/fotmobCache';
 import { getLeagueForm } from '@/lib/leagueForm';
-import { usesSofascore } from '@/lib/sofascoreStore';
 import { suggestAvailabilityPct, summarizeRecentForm } from '@/lib/availabilitySuggestion';
 import { getSquadSeasonStats } from '@/lib/squadStats';
 import { getLeagueSuspensionInfo, addOfficialBans, type PlayerSuspensionInfo } from '@/lib/suspensionCheck';
@@ -46,12 +45,16 @@ export default async function TeamPage({ params }: Props) {
 
   const injuredCount = players.filter((p) => isInjuryListed(p, injuries[p.id])).length;
 
-  // Sofascore leagues: form (with minutes / ratings) from the imported matches; everyone else: FotMob per player.
-  const leagueForm = usesSofascore(league.id) ? await getLeagueForm(league.id, players).catch(() => null) : null;
+  // Same league-level form the Analytics page uses, so both tabs agree: Sofascore minutes/starts where imported, else team
+  // results from the fixtures cache. The per-player FotMob call (Turnstile, needs FOTMOB_COOKIE) is only a first choice
+  // when league-level form has no player data.
+  const leagueForm = await getLeagueForm(league.id, players).catch(() => null);
   const formEntries = await Promise.all(
     players.map(async (p) => {
-      const sofaMatches = leagueForm?.[String(p.id)]?.some((m) => m.minutesPlayed !== null) ? leagueForm[String(p.id)] : null;
-      const matches = sofaMatches ?? await getPlayerFormCached(p.id).catch(() => []);
+      const lf = leagueForm?.[String(p.id)] ?? [];
+      const hasPlayerData = lf.some((m) => m.minutesPlayed !== null);
+      let matches = hasPlayerData ? lf : await getPlayerFormCached(p.id).catch(() => []);
+      if (matches.length === 0) matches = lf;
       const form: PlayerForm = {
         matches,
         suggestedPct: suggestAvailabilityPct(matches),

@@ -105,9 +105,10 @@ export function sofascoreSeasonStats(linked: Map<number, LinkedPlayer>): Map<num
  * The player's last `limit` league matches (oldest first, newest rightmost in the UI) built entirely from the imported
  * Sofascore matches: score, opponent, minutes, rating, started, goals, assists. FotMob's fixtures and per-player endpoints
  * are blocked for this league, so Sofascore is the only complete source. A match whose squad list lacks the player
- * counts as "did not play" (0 min). Card flags are not imported (false).
+ * counts as "did not play" (0 min). Card flags are not imported (false). `withRatings: false` leaves ratings out (leagues whose
+ * ratings come from FotMob — Sofascore's scale differs from the one the scoring weights were fitted to).
  */
-export function formFromSofascore(linked: LinkedPlayer, leagueId: number, limit = 5): PlayerRecentMatch[] {
+export function formFromSofascore(linked: LinkedPlayer, leagueId: number, withRatings = true, limit = 5): PlayerRecentMatch[] {
   return linked.teamMatches.slice(-limit).map((m): PlayerRecentMatch => {
     const isHome = m.home.id === linked.sofascoreTeamId;
     const goalsFor = isHome ? m.homeScore : m.awayScore;
@@ -125,7 +126,7 @@ export function formFromSofascore(linked: LinkedPlayer, leagueId: number, limit 
       goalsFor,
       goalsAgainst,
       minutesPlayed: minutes,
-      rating: row?.rating ?? null,
+      rating: withRatings ? row?.rating ?? null : null,
       goals: row?.goals ?? 0,
       assists: row?.assists ?? 0,
       yellowCard: false,

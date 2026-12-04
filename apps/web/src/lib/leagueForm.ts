@@ -1,5 +1,5 @@
 import { getLeagueFixturesCached } from '@/lib/fixturesCache';
-import { getSofascoreLinks, usesSofascore } from '@/lib/sofascoreStore';
+import { getSofascoreLinks, usesSofascore, usesSofascoreRatings } from '@/lib/sofascoreStore';
 import { formFromSofascore } from '@/lib/sofascoreStats';
 import type { LeagueMatch, PlayerRecentMatch } from '@/lib/fotmob';
 import type { SquadPlayer } from '@/types/squad';
@@ -45,9 +45,9 @@ export function teamResultsWindow(finishedDesc: LeagueMatch[], teamId: number, l
 }
 
 /**
- * Form of every squad player. Leagues that use Sofascore (Ukraine) get it entirely from the imported Sofascore matches
- * (FotMob's fixtures are blocked for them); a player Sofascore can't be linked to, and every other league, uses the cached
- * league fixtures (team results; player fields stay empty — no per-player FotMob calls here).
+ * Form of every squad player. Players Sofascore data exists for (leagues with `sofascoreTournamentId`) get it from the imported
+ * Sofascore matches — minutes, starts, goals, assists, results, and ratings only where `sofascoreRatings` is set. Everyone else
+ * gets the cached league fixtures (team results; player fields stay empty — no per-player FotMob calls here).
  */
 export async function getLeagueForm(
   leagueId: number,
@@ -58,7 +58,7 @@ export async function getLeagueForm(
   const form: Record<string, PlayerRecentMatch[]> = {};
   const rest = players.filter((p) => {
     const linked = links.get(p.id);
-    if (linked) form[String(p.id)] = formFromSofascore(linked, leagueId);
+    if (linked) form[String(p.id)] = formFromSofascore(linked, leagueId, usesSofascoreRatings(leagueId));
     return !linked;
   });
   if (rest.length === 0) return form;

@@ -7,7 +7,7 @@ import {
   getLeagueAllPlayerStatsCached,
 } from '@/lib/fotmobCache';
 import type { FotMobTeam, PlayerSeasonStats } from '@/lib/fotmob';
-import { getSofascoreSeasonStats, usesSofascore } from '@/lib/sofascoreStore';
+import { getSofascoreSeasonStats, usesSofascoreRatings } from '@/lib/sofascoreStore';
 import type { SquadPlayer } from '@/types/squad';
 
 type Opts = { forceRefresh?: boolean };
@@ -77,7 +77,7 @@ export async function getSquadSeasonStats(
   }
 
   // Leagues FotMob has no ratings for (Ukraine): Sofascore's season rating replaces it (imported snapshot, see sofascoreStore.ts).
-  if (usesSofascore(leagueId)) {
+  if (usesSofascoreRatings(leagueId)) {
     const sofa = await getSofascoreSeasonStats(leagueId, players);
     sofa.forEach((s, id) => {
       const existing = allStats.get(id);

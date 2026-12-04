@@ -86,6 +86,12 @@ describe('formFromSofascore', () => {
     expect(formFromSofascore(l, 441).map((m) => m.matchId)).toEqual(['13', '14', '15', '16', '17']);
   });
 
+  it('leaves ratings out for leagues whose ratings come from FotMob (withRatings = false), keeping minutes and starts', () => {
+    const f = formFromSofascore(links.get(101)!, 47, false);
+    expect(f.map((m) => m.rating)).toEqual([null, null]);
+    expect(f.map((m) => [m.minutesPlayed, m.started])).toEqual([[90, true], [90, true]]);
+  });
+
   it('counts a match where the player is not in the squad list (or an unused sub) as not played', () => {
     const f = formFromSofascore(links.get(102)!, 441);
     expect(f).toHaveLength(2);

@@ -24,6 +24,12 @@ export interface FotMobLeague {
    * Sofascore (`lib/sofascoreStore.ts`, docs/sofascore.md) instead of FotMob, which has no ratings for the league.
    */
   sofascoreTournamentId?: number;
+  /**
+   * true = Sofascore is also the source of player RATINGS (season rating + form ratings). Only for a league FotMob has no
+   * ratings for (Ukraine). Elsewhere Sofascore supplies minutes / starts / goals / assists / results only: the scoring weights
+   * are fitted to FotMob ratings and Sofascore's scale differs, so the two must not be mixed.
+   */
+  sofascoreRatings?: boolean;
   /** Fallback Sofascore season id for the sync button when the `seasons` endpoint can't be read (changes every season). */
   sofascoreSeasonId?: number;
   /** Accumulated yellow cards that trigger a one-match ban in this league. Default 5 (see `suspensionRules.ts`). */
@@ -40,6 +46,7 @@ export const LEAGUES: FotMobLeague[] = [
     secondaryColor: '#00ff85',
     logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/47.png',
     mantraTournamentId: 2,
+    sofascoreTournamentId: 17,
   },
   {
     id: 55,
@@ -50,6 +57,7 @@ export const LEAGUES: FotMobLeague[] = [
     secondaryColor: '#000000',
     logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/55.png',
     mantraTournamentId: 1,
+    sofascoreTournamentId: 23,
   },
   {
     id: 40,
@@ -60,6 +68,7 @@ export const LEAGUES: FotMobLeague[] = [
     secondaryColor: '#e94560',
     logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/40.png',
     mantraTournamentId: 13,
+    sofascoreTournamentId: 38,
   },
   {
     id: 441,
@@ -72,6 +81,7 @@ export const LEAGUES: FotMobLeague[] = [
     mantraTournamentId: 15,
     suspensionSource: 'upl',
     sofascoreTournamentId: 218,
+    sofascoreRatings: true,
     sofascoreSeasonId: 97214, // 26/27
     // upl.ua lists players with 4 yellows and no red as banned for 1 match (Chekh, Perduta, Da Silva — Dec 2026).
     yellowCardBanThreshold: 4,
@@ -85,5 +95,6 @@ export const LEAGUES: FotMobLeague[] = [
     secondaryColor: '#a50044',
     logoUrl: 'https://images.fotmob.com/image_resources/logo/leaguelogo/87.png',
     mantraTournamentId: 5,
+    sofascoreTournamentId: 8,
   },
 ];

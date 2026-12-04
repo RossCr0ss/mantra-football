@@ -58,6 +58,6 @@ Endpoints: `www.fotmob.com/api/data/{leagues,teams,playerData,matchOdds}`, `data
 ## Injuries / suspensions
 `injuries.ts`: `getPlayerInjury`/`getPlayerInjuriesBatch` — Mongo `player_injuries` overrides beat live FotMob. `suspensionCheck.ts` (server): `getLeagueSuspensionInfo` (cards from match events) + `addOfficialBans` (overlay of the league's official list, `suspensionSource` in `leagues.ts`; only `'upl'` exists). Thresholds come from client-safe `suspensionRules.ts` (default 5 yellows, per-league override via `yellowCardBanThreshold` in `leagues.ts`).
 
-**Sofascore (league 441 only, `docs/sofascore.md`):** Sofascore 403s servers, so ratings/minutes/starts come from a snapshot the user's browser collects (button) into Mongo; `getSquadSeasonStats` and `getLeagueForm` overlay it on FotMob and fall back silently.
+**Sofascore (all leagues, `docs/sofascore.md`):** Sofascore 403s servers, so minutes/starts/results (and ratings only for `sofascoreRatings` leagues = Ukraine) come from a snapshot the user's browser collects (button) into Mongo; `getLeagueForm` (used by Analytics **and** My Team) and `getSquadSeasonStats` overlay it on FotMob and fall back silently.
 
 `upl.ts`: `uplFetch` (the only upl.ua HTTP call), `parseUplSuspensions` (players table of `/en/people/suspensions` — the page has 4 tables, only the first is players), `matchUplBans` (name-token coverage + same club; UPL prints "Surname Given", cup/UPL-2/U-19 bans ignored, ambiguous matches skipped). Cached by `uplCache.ts` (`upl_suspensions`, `CACHE_TTL.UPL_SUSPENSIONS`).

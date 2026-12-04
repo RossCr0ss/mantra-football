@@ -1,9 +1,13 @@
-# Sofascore (Ukrainian Premier League only)
+# Sofascore (all leagues; ratings only for Ukraine)
 
-FotMob has no player ratings for league 441 (`data.fotmob.com/stats/441/…/rating.json` → 403) and its `playerData` is
-Turnstile-blocked, so for leagues with `sofascoreTournamentId` in `leagues.ts` (only Ukraine, tournament **218**) the
-**season rating, minutes, starts, goals and assists of players come from Sofascore**. Everything else (fixtures, odds,
-squads, season counting stats) stays on FotMob; suspensions come from upl.ua (`docs/player-availability.md`).
+FotMob's `www.fotmob.com/api/data/*` (leagues, teams, playerData) is blocked for the app (CloudFront 403/401, no CORS), and for
+league 441 it never had player ratings. Every league has a `sofascoreTournamentId` in `leagues.ts` (47 → 17, 55 → 23, 40 → 38, 87 → 8,
+441 → 218), and Sofascore supplies, per player and match: **minutes, starts, goals, assists, the result — the form** (My Team + Analytics + tour
+start probability).
+
+**Ratings** come from Sofascore only where `sofascoreRatings: true` (Ukraine, where FotMob has none). Everywhere else the season rating stays
+FotMob's (`data.fotmob.com` CDN, still reachable) and Sofascore form entries carry `rating: null`: the tour weights were fitted to FotMob ratings and
+Sofascore's scale differs, so the two are never mixed. Suspensions come from upl.ua (`docs/player-availability.md`).
 
 ## How data gets in: the "Sync Sofascore" button
 Sofascore answers **server-side** requests with HTTP 403 (checked from Node and curl, www and api hosts) while the same API sends
@@ -15,17 +19,17 @@ Sofascore answers **server-side** requests with HTTP 403 (checked from Node and 
 4. each match is parsed in the browser (`parseSofascoreMatch`) and posted in batches of 8 to `POST /api/leagues/441/sofascore`, which re-validates
    (`sanitizeSofascoreMatch`) and upserts into Mongo. Then the page refreshes.
 
-Click it after matchdays; a second click with nothing new says "Up to date". If Sofascore refuses the browser too (403/429) the button shows the reason.
+The button syncs the league whose page you are on (first sync of a 380-match league ≈ 2 min at 250 ms per request; later syncs only fetch new matches). Belgium's play-off rounds use a different URL scheme and are not covered. Click it after matchdays; a second click with nothing new says "Up to date". If Sofascore refuses the browser too (403/429) the button shows the reason.
 We do not try to evade the block (no header tricks, no proxies, no headless browsers). **It is a snapshot** — ratings only change when someone syncs.
 
 ### Production without any database writes: the bundled snapshot
 The button works from `localhost` but gets 403 from the deployed domain (observed Dec 2026; Sofascore decides — likely per-origin — and we do not work
-around it). So production reads a **snapshot committed to the repo**: `apps/web/src/data/sofascore-441.json` (`lib/sofascoreSnapshot.ts`).
+around it). So production reads a **snapshot committed to the repo**: `apps/web/src/data/sofascore-<leagueId>.json` per league (`lib/sofascoreSnapshot.ts`; leagues nothing was synced for hold an empty file).
 `getSofascoreMatches` merges it with `sofascore_matches` (the database wins per `eventId`; only the newest season is used), so production works with an
 empty database and local dev picks up fresh syncs immediately.
 
-Update loop after matchdays: **click Sync Sofascore on localhost → `node scripts/sofascore/export.ts` → commit the JSON → deploy.**
-(~800 KB for 14 rounds, ~1.7 MB for a full season. The bundled data is public match statistics; keep the repo private if Sofascore's terms matter to you.)
+Update loop after matchdays: **click Sync Sofascore on localhost (once per league) → `node scripts/sofascore/export.ts` (all leagues; `--league 47` for one) → commit the JSON → deploy.**
+Unused substitutes are left out of the files. (~550 KB for 14 UPL rounds; a full 380-match league ≈ 2 MB. The bundled data is public match statistics; keep the repo private if Sofascore's terms matter to you.)
 Alternative that writes to the production database instead: `TARGET_MONGODB_URI=<uri> node scripts/sofascore/copy.ts` (`--dry-run` counts).
 
 ### Fallback without the button
@@ -47,7 +51,7 @@ Endpoint facts (from a real HAR, fixture `lib/__fixtures__/sofascore-event-16413
 ## How the app uses it (`lib/sofascoreStore.ts`, `lib/sofascoreStats.ts`, `lib/leagueForm.ts`)
 - **Linking** Sofascore players → squad players (FotMob ids): club by name similarity (`clubSimilarity` ≥ 0.8), then the player by name token
   coverage ≥ 0.85, else a unique shared surname (≥ 0.9) when no squad teammate shares it. Ambiguous → not linked (no data beats wrong data).
-- **Season rating** (`getSquadSeasonStats`): mean of rated appearances replaces FotMob's `rating` (and fills missing matches/minutes). Used by the
+- **Season rating** (`getSquadSeasonStats`, only `sofascoreRatings` leagues): mean of rated appearances replaces FotMob's `rating` (and fills missing matches/minutes). Used by the
   analytics and tour pages. There is no prior-season Sofascore data, so the early-season prior stays FotMob (empty for Ukraine).
 - **Form** (`getLeagueForm`, used by `/api/leagues/[id]/form` and the My Team page): built **entirely from the imported Sofascore matches**
   (`formFromSofascore`): the team's last 5 league matches with score, opponent and the player's minutes / rating / started / goals / assists.
