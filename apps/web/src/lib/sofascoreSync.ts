@@ -8,7 +8,7 @@ import { isFinishedEvent, parseSofascoreMatch, type SofascoreMatch } from '@/lib
 
 export const SOFASCORE_API = 'https://www.sofascore.com/api/v1';
 
-/** Upper bound for rounds to walk; the loop stops at the first round without events. */
+/** Upper bound for rounds to walk; the loop stops at the first round without events or a 404 (no such round). */
 const MAX_ROUNDS = 40;
 /** Pause between Sofascore requests — a polite pace, ~4 requests/second at most. */
 const REQUEST_PAUSE_MS = 250;
@@ -36,6 +36,7 @@ export interface SyncOptions {
 }
 
 class SofascoreBlockedError extends Error {}
+class SofascoreNotFoundError extends Error {}
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -49,6 +50,7 @@ export async function syncSofascore(opts: SyncOptions): Promise<SyncResult> {
         `Sofascore refused the request (HTTP ${res.status}). Try again later, or use the console script in docs/sofascore.md.`,
       );
     }
+    if (res.status === 404) throw new SofascoreNotFoundError(`Sofascore HTTP 404 for ${path}`);
     if (!res.ok) throw new Error(`Sofascore HTTP ${res.status} for ${path}`);
     return res.json();
   }
@@ -73,7 +75,14 @@ export async function syncSofascore(opts: SyncOptions): Promise<SyncResult> {
   let finished = 0;
   for (let round = 1; round <= MAX_ROUNDS; round++) {
     onProgress(`Round ${round}…`);
-    const data = (await sofa(`/unique-tournament/${tournamentId}/season/${seasonId}/events/round/${round}`)) as { events?: unknown[] };
+    let data: { events?: unknown[] };
+    try {
+      data = (await sofa(`/unique-tournament/${tournamentId}/season/${seasonId}/events/round/${round}`)) as { events?: unknown[] };
+    } catch (err) {
+      // Past the last round Sofascore answers 404 (not an empty list). Round 1 missing = wrong season/tournament.
+      if (err instanceof SofascoreNotFoundError && round > 1) break;
+      throw err;
+    }
     const events = data.events ?? [];
     if (events.length === 0) break;
     for (const event of events) {

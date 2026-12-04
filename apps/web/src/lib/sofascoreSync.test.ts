@@ -6,9 +6,9 @@ const finished = (id: number) => ({ ...fixture.event, id });
 const notStarted = { id: 999, status: { type: 'notstarted' }, season: { id: 1 } };
 const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 
-interface Setup { known?: number[]; rounds?: Record<number, unknown[]>; blockLineups?: boolean; blockAll?: boolean }
+interface Setup { known?: number[]; rounds?: Record<number, unknown[]>; blockLineups?: boolean; blockAll?: boolean; lastRound?: number }
 
-function setup({ known = [], rounds = {}, blockLineups = false, blockAll = false }: Setup) {
+function setup({ known = [], rounds = {}, blockLineups = false, blockAll = false, lastRound = Infinity }: Setup) {
   const posted: { id: number }[][] = [];
   const calls: string[] = [];
   const fetchImpl = (async (url: string, init?: RequestInit) => {
@@ -21,6 +21,7 @@ function setup({ known = [], rounds = {}, blockLineups = false, blockAll = false
     if (blockAll) return json({}, 403);
     if (url === `${SOFASCORE_API}/unique-tournament/218/seasons`) return json({ seasons: [{ id: 97214 }, { id: 61000 }] });
     const round = /events\/round\/(\d+)$/.exec(url);
+    if (round && Number(round[1]) > lastRound) return json({ error: { code: 404 } }, 404);
     if (round) return json({ events: rounds[Number(round[1])] ?? [] });
     if (/\/event\/\d+\/lineups$/.test(url)) return blockLineups ? json({}, 403) : json(fixture.lineups);
     return json({}, 404);
@@ -41,6 +42,19 @@ describe('syncSofascore', () => {
     expect(posted.flat().map((m) => m.id).sort()).toEqual([1, 3]);
     expect(calls.filter((c) => c.endsWith('/lineups')).map((c) => /event\/(\d+)/.exec(c)![1]).sort()).toEqual(['1', '3']);
     expect(calls).toContain(`${SOFASCORE_API}/unique-tournament/218/season/97214/events/round/3`); // the empty round that stops the walk
+  });
+
+  it('stops at the first round Sofascore answers 404 for (real season: round 31 does not exist)', async () => {
+    const { fetchImpl, posted, calls } = setup({ lastRound: 2, rounds: { 1: [finished(1)], 2: [finished(2)] } });
+    const r = await syncSofascore({ ...base, fetchImpl });
+    expect(r).toEqual({ finished: 2, skipped: 0, saved: 2, failed: 0 });
+    expect(posted.flat()).toHaveLength(2);
+    expect(calls.filter((c) => c.includes('/events/round/'))).toHaveLength(3);
+  });
+
+  it('fails when round 1 is missing (wrong season or tournament)', async () => {
+    const { fetchImpl } = setup({ lastRound: 0 });
+    await expect(syncSofascore({ ...base, fetchImpl })).rejects.toThrow(/404/);
   });
 
   it('is a no-op when everything is already stored', async () => {
