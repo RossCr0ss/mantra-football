@@ -283,50 +283,39 @@ export default function TeamSquadView({
   const [teamRefreshSummary, setTeamRefreshSummary] = useState<string | null>(null);
 
   /**
-   * A saved squad's teamId/teamName is a snapshot from add/import time — a
-   * transfer leaves it stale with no other signal, since nothing else in the
-   * app re-checks it. This re-syncs every player against FotMob's current
-   * primaryTeam and reports what moved.
+   * A saved squad's teamId/teamName is a snapshot from add/import time — a transfer leaves it stale with no other
+   * signal. The server re-syncs every player with the current clubs (mantrafootball.org decides, `lib/currentSquads.ts`),
+   * saves what moved and reports it.
    */
   async function refreshTeamInfo() {
     setRefreshingTeams(true);
     setTeamRefreshSummary(null);
     try {
-      const results = await Promise.all(
-        players.map((p) =>
-          fetch(`/api/players/${p.id}/team`)
-            .then((r) => r.json())
-            .then((d) => ({ id: p.id, team: d.team as { teamId: number; teamName: string } | null }))
-            .catch(() => ({ id: p.id, team: null })),
-        ),
-      );
-
-      let moved = 0;
-      const patches: Promise<unknown>[] = [];
-      const movedNames: string[] = [];
-
-      const nextPlayers = players.map((p) => {
-        const entry = results.find((r) => r.id === p.id);
-        const team = entry?.team;
-        if (!team || team.teamId === p.teamId) return p;
-
-        moved += 1;
-        movedNames.push(`${p.name} → ${team.teamName}`);
-        patches.push(
-          fetch('/api/squad', {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ leagueId, playerId: p.id, teamId: team.teamId, teamName: team.teamName }),
+      const res = await fetch('/api/squad/clubs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leagueId }),
+      });
+      if (!res.ok) {
+        setTeamRefreshSummary('Could not check the clubs right now');
+        return;
+      }
+      const { moved } = (await res.json()) as {
+        moved: { playerId: number; name: string; teamId: number; teamName: string }[];
+      };
+      if (moved.length > 0) {
+        setPlayers((prev) =>
+          prev.map((p) => {
+            const m = moved.find((x) => x.playerId === p.id);
+            return m ? { ...p, teamId: m.teamId, teamName: m.teamName } : p;
           }),
         );
-        return { ...p, teamId: team.teamId, teamName: team.teamName };
-      });
-
-      setPlayers(nextPlayers);
-      await Promise.all(patches);
+      }
       setTeamRefreshSummary(
-        moved === 0 ? 'All up to date' : `Updated ${moved}: ${movedNames.join(', ')}`,
+        moved.length === 0 ? 'All up to date' : `Updated ${moved.length}: ${moved.map((m) => `${m.name} → ${m.teamName}`).join(', ')}`,
       );
+    } catch {
+      setTeamRefreshSummary('Could not check the clubs right now');
     } finally {
       setRefreshingTeams(false);
     }

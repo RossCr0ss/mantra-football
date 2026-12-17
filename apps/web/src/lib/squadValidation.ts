@@ -5,6 +5,8 @@ const GROUPS = new Set<PositionGroup>(['GK', 'DEF', 'MID', 'FWD']);
 const POSITIONS = new Set<string>(MANTRA_POSITIONS.map((p) => p.code));
 
 const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
+/** A player id: FotMob's (positive) or `-mantraId` for a player FotMob does not know (`lib/currentSquads.ts`). */
+const isPlayerId = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v !== 0;
 const isStr = (v: unknown, max = 200): v is string => typeof v === 'string' && v.length <= max;
 
 /** Whitelists known fields (drops anything else, e.g. `$`-prefixed keys) and validates types. Null = invalid. */
@@ -12,7 +14,7 @@ export function sanitizeSquadPlayer(raw: unknown): SquadPlayer | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
 
-  if (!isInt(r.id) || !isStr(r.name) || !r.name || !isInt(r.teamId) || !isStr(r.teamName)) return null;
+  if (!isPlayerId(r.id) || !isStr(r.name) || !r.name || !isInt(r.teamId) || !isStr(r.teamName)) return null;
   if (!isStr(r.position, 50) || !GROUPS.has(r.positionGroup as PositionGroup) || !isStr(r.imageUrl, 500)) return null;
   if (!Array.isArray(r.mantraPositions) || r.mantraPositions.some((m) => !POSITIONS.has(m as string))) return null;
 

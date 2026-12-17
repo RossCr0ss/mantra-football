@@ -141,11 +141,11 @@ export default function SquadManager({ leagueId, initialPlayers }: Props) {
     setLoadingPlayers(true);
     setTeamPlayers([]);
     setPage(1);
-    fetch(`/api/teams/${selectedTeam.id}/players?teamName=${encodeURIComponent(selectedTeam.name)}`)
+    fetch(`/api/teams/${selectedTeam.id}/players?teamName=${encodeURIComponent(selectedTeam.name)}&leagueId=${leagueId}`)
       .then((r) => r.json())
       .then((d) => setTeamPlayers(d.players ?? []))
       .finally(() => setLoadingPlayers(false));
-  }, [selectedTeam]);
+  }, [selectedTeam, leagueId]);
 
   useEffect(() => { setPage(1); }, [position]);
 

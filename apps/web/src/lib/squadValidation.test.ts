@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sanitizeSquadPlayer, validateSquadPayload } from './squadValidation';
 import { makePlayer } from './testUtils';
+import { PLACEHOLDER_PORTRAIT } from './currentSquads';
 
 const squad = (n = 26, gks = 3) =>
   Array.from({ length: n }, (_, i) =>
@@ -15,6 +16,18 @@ describe('sanitizeSquadPlayer', () => {
     expect(p).not.toBeNull();
     expect(p).not.toHaveProperty('$set');
     expect(p).not.toHaveProperty('evil');
+  });
+
+  it('accepts the negative id of a player created from mantrafootball.org, but not 0 or a non-positive teamId', () => {
+    expect(sanitizeSquadPlayer(makePlayer({ id: -77 }))).toMatchObject({ id: -77 });
+    expect(sanitizeSquadPlayer(makePlayer({ id: 0 }))).toBeNull();
+    expect(sanitizeSquadPlayer(makePlayer({ id: 5, teamId: -1 }))).toBeNull();
+  });
+
+  it('accepts a squad with players created from mantrafootball.org (negative id + placeholder portrait)', () => {
+    const players = squad().map((p, i) => (i >= 22 ? { ...p, id: -(i + 100), imageUrl: PLACEHOLDER_PORTRAIT } : p));
+    const result = validateSquadPayload(players);
+    expect('error' in result).toBe(false);
   });
 
   it.each([

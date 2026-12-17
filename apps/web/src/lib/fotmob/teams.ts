@@ -80,6 +80,33 @@ export async function fetchLeagueTeams(leagueId: number): Promise<FotMobTeam[]> 
   }));
 }
 
+/**
+ * The league's clubs read from the public CDN stat lists (`data.fotmob.com`, not blocked) instead of the www league table
+ * — a fallback for when `fetchLeagueTeams` gets nothing. The lists carry each player's club (FotMob id + name) and the
+ * scorers / assists lists together cover every club of the league (16 of 16 for Ukraine). The CDN has no short name,
+ * so `shortName` is the full name. Returns [] on any failure.
+ */
+export async function fetchLeagueTeamsFromCdn(leagueId: number, seasonId: string): Promise<FotMobTeam[]> {
+  const teams = new Map<number, FotMobTeam>();
+  await Promise.all(['goals', 'goal_assist'].map(async (statKey) => {
+    try {
+      const res = await fotmobFetch(`https://data.fotmob.com/stats/${leagueId}/season/${seasonId}/${statKey}.json`, 'cdn');
+      if (!res.ok) return;
+      const data = await res.json() as { TopLists?: { StatList?: { TeamId?: number; TeamName?: string }[] }[] };
+      for (const e of data.TopLists?.[0]?.StatList ?? []) {
+        if (e.TeamId == null || !e.TeamName || teams.has(e.TeamId)) continue;
+        teams.set(e.TeamId, {
+          id: e.TeamId,
+          name: e.TeamName,
+          shortName: e.TeamName,
+          logoUrl: `https://images.fotmob.com/image_resources/logo/teamlogo/${e.TeamId}.png`,
+        });
+      }
+    } catch { /* one list failing only costs the clubs that appear in it alone */ }
+  }));
+  return Array.from(teams.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export async function fetchTeamPlayers(teamId: number, teamName: string): Promise<FotMobPlayer[]> {
   const res = await fotmobFetch(`https://www.fotmob.com/api/data/teams?id=${teamId}`);
   if (!res.ok) throw new Error(`FotMob teams error: ${res.status}`);

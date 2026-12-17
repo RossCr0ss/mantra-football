@@ -20,6 +20,7 @@
 import { LEAGUES } from './leagues';
 import {
   fetchLeagueTeams,
+  fetchLeagueTeamsFromCdn,
   fetchTeamPlayers,
   fetchTeamPlayerStats,
   fetchLeagueRatingStats,
@@ -57,7 +58,13 @@ export function getLeagueTeamsCached(
     'fotmob_teams',
     { leagueId },
     CACHE_TTL.TEAMS,
-    () => fetchLeagueTeams(leagueId),
+    async () => {
+      const teams = await fetchLeagueTeams(leagueId);
+      if (teams.length) return teams;
+      // FotMob's www API is blocked (403) — read the clubs from the CDN stat lists instead.
+      const seasonId = await getLeagueSeasonIdCached(leagueId);
+      return seasonId ? fetchLeagueTeamsFromCdn(leagueId, seasonId) : [];
+    },
     opts,
   );
 }

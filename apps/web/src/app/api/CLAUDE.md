@@ -16,7 +16,8 @@ Route handlers are thin: parse id → call a `*Cached` function (`lib/fotmobCach
 | `/api/leagues/[id]/mantra-positions` | GET | Official Mantra positions for the tournament |
 | `/api/leagues/[id]/mantra-import` | POST | Import mantrafootball team by id → matched `SquadPlayer[]` preview (not saved) + unmatched; needs `mantra_session` cookie; 409 if roster is from a past season |
 | `/api/mantra-auth/login` | GET / POST / DELETE | auth status / log in (sets httpOnly `mantra_session`, 12 h) / log out |
-| `/api/teams/[id]/players` | GET | Team squad (`?teamName=` required) |
+| `/api/teams/[id]/players` | GET | Team squad (`?teamName=` required). With `&leagueId=` the squad is the game's current one (`getTeamPlayersCurrent`: mantrafootball.org decides clubs, FotMob lends id/portrait/stats; unknown players get negative ids) — the squad editor always passes it |
+| `/api/squad/clubs` | POST | `{ leagueId, dryRun? }` — re-syncs the saved squad's `teamId/teamName` with the current clubs (`findClubMoves`), saves them, answers `{ moved }`. Behind the "Refresh team info" button |
 | `/api/matches/[id]/odds` | GET | 1×2 odds (cached) |
 | `/api/leagues/[id]/tour-log` | GET / POST | stored tour recommendations (`?round=`) / upsert the engine's recommendation for (league, round) — written by the tour page after the first auto-select with final odds (`tour_logs`) |
 | `/api/squad` | GET / POST / PATCH | read (`?leagueId=`) / replace / update one player's `mantraPositions`, `lineupStatus`, `availabilityPct` |

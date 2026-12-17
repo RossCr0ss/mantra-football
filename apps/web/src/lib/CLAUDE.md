@@ -31,8 +31,10 @@ Import from `@/lib/fotmob` in server code (barrel re-exports everything). Files:
 
 | Function | Purpose |
 |---|---|
-| `fetchLeagueTeams(leagueId)` | Teams from league table |
+| `fetchLeagueTeams(leagueId)` | Teams from league table (www — returns `[]` when blocked) |
+| `fetchLeagueTeamsFromCdn(leagueId, seasonId)` | Fallback: clubs read from the CDN `goals` + `goal_assist` lists (id + name, no short name); `getLeagueTeamsCached` uses it when the table gives nothing |
 | `fetchTeamPlayers(teamId, teamName)` | Squad + season stats; falls back to `fetchTeamPlayersFromLineup` when `squad.squad` is null (Ukrainian clubs) |
+| `getTeamPlayersCurrent(leagueId, teamId, teamName)` (`leagueSquads.ts`) | Squad as the game sees it: `buildCurrentSquads` (`currentSquads.ts`, pure) takes WHO is where from mantrafootball.org (`mantra_positions`: every game player with his current club), and the FotMob record (id, portrait, stats) from `fotmob_players` where the name matches. Players FotMob doesn't know get a NEGATIVE id (`-mantraId`), a placeholder portrait and zero stats — `/api/players/[id]/*` answers 400 for them, callers already tolerate it. FotMob players not in the pool are dropped. Mantra club → team is a one-to-one assignment (`assignClubs`). Used by `/api/teams/[id]/players?leagueId=` (squad editor); memoised 2 min per league |
 | `fetchTeamPlayerStats` | Map playerId → stats |
 | `fetchLeagueRatingStats` / `fetchLeagueStatsList` / `fetchLeagueAllPlayerStats` | CDN stats (`data.fotmob.com`); exact keys in `CDN_STAT_CONFIG` — wrong key = 403 |
 | `fetchLeagueSeasonId` / `fetchLeaguePreviousSeasonId` | Season ids |

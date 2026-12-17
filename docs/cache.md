@@ -69,6 +69,10 @@ All expensive FotMob calls used in API routes go through this module. It wraps `
 | Function | Collection | Key | TTL |
 |---|---|---|---|
 | `getLeagueTeamsCached(leagueId)` | `fotmob_teams` | `{ leagueId }` | TEAMS |
+
+`getLeagueTeamsCached` falls back to `fetchLeagueTeamsFromCdn` (CDN stat lists, season id from `getLeagueSeasonIdCached`) when FotMob's www league table is blocked, so the squad editor still lists the clubs. LaLiga (87) has no pinned `fotmobSeasonId` in `leagues.ts`, so it has no fallback yet.
+
+`fotmob_players` is as old as FotMob's last successful read, so squads drift behind transfers (and miss new arrivals) while the www API is blocked. The squad editor therefore passes `leagueId` and the route builds the squads from `mantra_positions` (the game's own player pool with current clubs), borrowing FotMob's id / portrait / stats by name (`lib/currentSquads.ts`, `lib/leagueSquads.ts`); the stored `fotmob_players` documents are not changed.
 | `getTeamPlayersCached(teamId, teamName)` | `fotmob_players` | `{ teamId }` | PLAYERS |
 | `getTeamPlayerStatsCached(teamId, teamName)` | `fotmob_stats` | `{ teamId }` | PLAYERS |
 | `getLeagueRatingStatsCached(leagueId, seasonId)` | `fotmob_ratings` | `{ leagueId, seasonId }` | RATINGS |

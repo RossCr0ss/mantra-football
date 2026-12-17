@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fetchLeagueTeams, fetchTeamPlayers } from './teams';
+import { fetchLeagueTeams, fetchLeagueTeamsFromCdn, fetchTeamPlayers } from './teams';
 
 const fetchMock = vi.fn();
 beforeEach(() => vi.stubGlobal('fetch', fetchMock));
@@ -19,6 +19,27 @@ describe('fetchLeagueTeams', () => {
     expect(await fetchLeagueTeams(47)).toEqual([]);
     respond({}, 503);
     expect(await fetchLeagueTeams(47)).toEqual([]);
+  });
+});
+
+describe('fetchLeagueTeamsFromCdn', () => {
+  it('unions the clubs of the goals and assists lists, once each, sorted by name', async () => {
+    fetchMock.mockImplementation(async (url: string) => new Response(JSON.stringify({
+      TopLists: [{ StatList: url.includes('/goals.json')
+        ? [{ TeamId: 2, TeamName: 'Zorya' }, { TeamId: 1, TeamName: 'Dynamo Kyiv' }, { TeamId: 2, TeamName: 'Zorya' }]
+        : [{ TeamId: 3, TeamName: 'Kryvbas' }, { TeamId: 1, TeamName: 'Dynamo Kyiv' }] }],
+    })));
+    expect(await fetchLeagueTeamsFromCdn(441, '43049')).toEqual([
+      { id: 1, name: 'Dynamo Kyiv', shortName: 'Dynamo Kyiv', logoUrl: 'https://images.fotmob.com/image_resources/logo/teamlogo/1.png' },
+      { id: 3, name: 'Kryvbas', shortName: 'Kryvbas', logoUrl: 'https://images.fotmob.com/image_resources/logo/teamlogo/3.png' },
+      { id: 2, name: 'Zorya', shortName: 'Zorya', logoUrl: 'https://images.fotmob.com/image_resources/logo/teamlogo/2.png' },
+    ]);
+  });
+
+  it('returns [] when the CDN fails', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('down'));
+    respond({}, 403);
+    expect(await fetchLeagueTeamsFromCdn(441, '43049')).toEqual([]);
   });
 });
 
