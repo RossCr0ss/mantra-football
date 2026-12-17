@@ -19,10 +19,10 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   const saved = await db.collection<Squad>('squads').findOne({ leagueId });
   const players = saved?.players ?? [];
 
-  if (!players.length) return NextResponse.json({ fixtures: {}, cachedAt: null });
+  if (!players.length) return NextResponse.json({ fixtures: {}, cachedAt: null, source: null });
 
   const teamIds = Array.from(new Set(players.map((p) => p.teamId)));
-  const { matches, tablePositions, currentRound, cachedAt } =
+  const { matches, tablePositions, currentRound, cachedAt, source } =
     await getLeagueFixturesCached(leagueId, { forceRefresh });
 
   const fixtures: Record<number, TeamFixture[]> = {};
@@ -33,5 +33,5 @@ export async function GET(req: Request, { params }: { params: { id: string } }) 
   // Own match-strength model for fixtures without odds; never blocks (null until the ratings exist).
   const ratings = await getTeamRatings(leagueId).catch(() => null);
 
-  return NextResponse.json({ fixtures: attachStrength(fixtures, ratings), currentRound, cachedAt });
+  return NextResponse.json({ fixtures: attachStrength(fixtures, ratings), currentRound, cachedAt, source });
 }

@@ -45,6 +45,41 @@ describe('assessTourFreshness', () => {
   });
 });
 
+describe('assessTourFreshness — form and injury sources', () => {
+  const base = { fixtures: { 1: [{ date: h(5) }] }, cachedAt: ago(1), now: NOW };
+
+  it('stays silent for leagues without a Sofascore source and for fresh data', () => {
+    expect(assessTourFreshness({ ...base, sofascore: null, injuriesUpdatedAt: ago(1) })).toEqual([]);
+    expect(assessTourFreshness({ ...base, sofascore: { matches: 100, latestMatchAt: ago(24 * 3) }, injuriesUpdatedAt: ago(30) })).toEqual([]);
+    expect(assessTourFreshness(base)).toEqual([]); // nothing loaded yet
+  });
+
+  it('warns when a Sofascore league has no imported matches', () => {
+    const i = assessTourFreshness({ ...base, sofascore: { matches: 0, latestMatchAt: null } });
+    expect(i).toHaveLength(1);
+    expect(i[0]).toMatchObject({ level: 'warn' });
+    expect(i[0].text).toMatch(/No Sofascore data/);
+  });
+
+  it('warns when the newest Sofascore match is more than 10 days old, naming the age', () => {
+    const i = assessTourFreshness({ ...base, sofascore: { matches: 105, latestMatchAt: ago(24 * 13) } });
+    expect(i[0].level).toBe('warn');
+    expect(i[0].text).toMatch(/13 days/);
+  });
+
+  it('flags frozen injury flags: warn after 48 h, stale after 7 days', () => {
+    expect(assessTourFreshness({ ...base, injuriesUpdatedAt: ago(60) })[0]).toMatchObject({ level: 'warn' });
+    const stale = assessTourFreshness({ ...base, injuriesUpdatedAt: ago(24 * 9) })[0];
+    expect(stale.level).toBe('stale');
+    expect(stale.text).toMatch(/9 days/);
+  });
+
+  it('names ESPN as the schedule source in the age message', () => {
+    const i = assessTourFreshness({ fixtures: { 1: [{ date: ago(24 * 5) }] }, cachedAt: ago(24 * 5), scheduleSource: 'espn', now: NOW });
+    expect(i[0].text).toMatch(/ESPN schedule last updated 5 days ago/);
+  });
+});
+
 describe('formatAge', () => {
   it('formats hours and days', () => {
     expect(formatAge(10 * 60_000)).toBe('less than an hour');

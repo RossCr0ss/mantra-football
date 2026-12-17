@@ -65,6 +65,8 @@ export async function getLeagueFixturesCached(
   tablePositions: Map<number, number>;
   currentRound: string | null;
   cachedAt: Date | null;
+  /** Where the stored schedule came from (documents written before the field existed are FotMob); null when empty. */
+  source: 'fotmob' | 'espn' | null;
 }> {
   let data: LeagueFixtureData;
   try {
@@ -76,7 +78,7 @@ export async function getLeagueFixturesCached(
       { forceRefresh },
     );
   } catch {
-    return { matches: [], tablePositions: new Map(), currentRound: null, cachedAt: null };
+    return { matches: [], tablePositions: new Map(), currentRound: null, cachedAt: null, source: null };
   }
 
   return {
@@ -84,6 +86,7 @@ export async function getLeagueFixturesCached(
     tablePositions: positionsFromRecord(data.tablePositions),
     currentRound: data.currentRound ?? null,
     cachedAt: await getCachedAt(FIXTURES_COLLECTION, { leagueId }),
+    source: data.source ?? 'fotmob',
   };
 }
 

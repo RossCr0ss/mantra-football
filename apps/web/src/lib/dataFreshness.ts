@@ -13,6 +13,11 @@ export interface FreshnessIssue {
 const MATCH_OVER_MS = 3 * 3_600_000;
 const WARN_AGE_MS = 24 * 3_600_000;
 const STALE_AGE_MS = 72 * 3_600_000;
+/** The form (minutes, starts) of a Sofascore league is as old as its newest imported match. A league break also trips this, hence only a warning. */
+const FORM_WARN_AGE_MS = 10 * 24 * 3_600_000;
+/** Live injury flags: team data is meant to refresh every 2 h, so older than this means the refresh is failing. */
+const INJURY_WARN_AGE_MS = 48 * 3_600_000;
+const INJURY_STALE_AGE_MS = 7 * 24 * 3_600_000;
 
 export function formatAge(ms: number): string {
   const h = ms / 3_600_000;
@@ -28,6 +33,12 @@ export function assessTourFreshness(input: {
   cachedAt: string | null;
   /** Matches with / without bookmaker odds, once loaded. */
   odds?: { total: number; missing: number } | null;
+  /** Where the schedule came from (`source` of the fixtures response); named in the messages when it is not FotMob. */
+  scheduleSource?: 'fotmob' | 'espn' | null;
+  /** `sofascore` of the form response: undefined = not loaded yet, null = the league has no Sofascore source. */
+  sofascore?: { matches: number; latestMatchAt: string | null } | null;
+  /** `updatedAt` of the injuries response: when the FotMob team data behind the injury flags was last refreshed. */
+  injuriesUpdatedAt?: string | null;
   now?: number;
 }): FreshnessIssue[] {
   const now = input.now ?? Date.now();
@@ -36,7 +47,8 @@ export function assessTourFreshness(input: {
   const next = Object.values(input.fixtures).map((f) => f[0]).filter((f): f is { date: string } => !!f?.date);
   const teams = Object.keys(input.fixtures).length;
   const age = input.cachedAt ? now - new Date(input.cachedAt).getTime() : null;
-  const ageText = age !== null ? ` (schedule last updated ${formatAge(age)} ago)` : '';
+  const scheduleName = input.scheduleSource === 'espn' ? 'ESPN schedule' : 'schedule';
+  const ageText = age !== null ? ` (${scheduleName} last updated ${formatAge(age)} ago)` : '';
 
   if (teams > 0 && next.length === 0) {
     issues.push({ level: 'stale', text: `No upcoming fixtures in the schedule — every player scores 0${ageText}.` });
@@ -59,6 +71,30 @@ export function assessTourFreshness(input: {
     issues.push({
       level: 'warn',
       text: `${odds.missing} of ${odds.total} matches have no bookmaker odds — the own match model / table difficulty is used instead.`,
+    });
+  }
+
+  const sofa = input.sofascore;
+  if (sofa) {
+    const newest = sofa.latestMatchAt ? now - new Date(sofa.latestMatchAt).getTime() : null;
+    if (sofa.matches === 0 || newest === null) {
+      issues.push({
+        level: 'warn',
+        text: 'No Sofascore data for this league — player form (minutes, starts) falls back to team results only, so start probabilities are rough. Sync Sofascore and export the snapshot (docs/sofascore.md).',
+      });
+    } else if (newest > FORM_WARN_AGE_MS) {
+      issues.push({
+        level: 'warn',
+        text: `Player form (minutes, starts) only reaches the match played ${formatAge(newest)} ago — the Sofascore data is behind (Sync Sofascore, then export the snapshot).`,
+      });
+    }
+  }
+
+  const injuryAge = input.injuriesUpdatedAt ? now - new Date(input.injuriesUpdatedAt).getTime() : null;
+  if (injuryAge !== null && injuryAge > INJURY_WARN_AGE_MS) {
+    issues.push({
+      level: injuryAge > INJURY_STALE_AGE_MS ? 'stale' : 'warn',
+      text: `Live injury flags come from FotMob team data last refreshed ${formatAge(injuryAge)} ago — new injuries are missing (injuries you marked by hand still apply).`,
     });
   }
   return issues;

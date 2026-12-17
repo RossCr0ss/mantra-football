@@ -54,6 +54,9 @@ export default function TourPage() {
 
   const [fixtures, setFixtures]     = useState<Record<number, TeamFixture[]>>({});
   const [fixturesCachedAt, setFixturesCachedAt] = useState<string | null>(null);
+  const [scheduleSource, setScheduleSource] = useState<'fotmob' | 'espn' | null>(null);
+  const [injuriesUpdatedAt, setInjuriesUpdatedAt] = useState<string | null>(null);
+  const [sofascoreFreshness, setSofascoreFreshness] = useState<{ matches: number; latestMatchAt: string | null } | null>(null);
   const [analyticsMap, setAnalyticsMap] = useState<Map<number, PlayerAnalytics>>(new Map());
   const [oddsMap, setOddsMap]       = useState<Map<string, FixtureOdds | null>>(new Map());
   const [formMap, setFormMap]       = useState<Map<number, PlayerRecentMatch[]>>(new Map());
@@ -95,7 +98,7 @@ export default function TourPage() {
       fetch(`/api/squad?leagueId=${leagueId}`).then((r) => r.json()),
       // Live injuries are not session-cached (the user can mark players "Healed" on other pages); a failure is non-fatal.
       fetch(`/api/leagues/${leagueId}/injuries`).then((r) => (r.ok ? r.json() : { injuries: {} })).catch(() => ({ injuries: {} })),
-      fetchJsonCached<{ fixtures?: Record<number, TeamFixture[]>; cachedAt?: string | null }>(
+      fetchJsonCached<{ fixtures?: Record<number, TeamFixture[]>; cachedAt?: string | null; source?: 'fotmob' | 'espn' | null }>(
         CACHE_KEY.fixtures(leagueId), `/api/leagues/${leagueId}/fixtures`, { refresh },
       ),
       fetchJsonCached<{ players?: PlayerAnalytics[] }>(
@@ -112,6 +115,8 @@ export default function TourPage() {
       setSquad(loadedSquad);
       setFixtures(loadedFixtures);
       setFixturesCachedAt(fixtureData.cachedAt ?? null);
+      setScheduleSource(fixtureData.source ?? null);
+      setInjuriesUpdatedAt(injuryData.updatedAt ?? null);
       setAnalyticsMap(aMap);
       setLoadingMain(false);
       setRefreshing(false);
@@ -136,10 +141,11 @@ export default function TourPage() {
       }
 
       setLoadingForm(true);
-      fetchJsonCached<{ form?: Record<string, PlayerRecentMatch[]> }>(
+      fetchJsonCached<{ form?: Record<string, PlayerRecentMatch[]>; sofascore?: { matches: number; latestMatchAt: string | null } | null }>(
         CACHE_KEY.form(leagueId), `/api/leagues/${leagueId}/form`, { refresh },
       )
         .then((d) => {
+          setSofascoreFreshness(d.sofascore ?? null);
           const fMap = new Map<number, PlayerRecentMatch[]>();
           for (const [k, v] of Object.entries(d.form ?? {})) fMap.set(Number(k), v);
           // one batch: form and "not loading" reach the enrich effect together
@@ -319,6 +325,9 @@ export default function TourPage() {
             issues={assessTourFreshness({
               fixtures,
               cachedAt: fixturesCachedAt,
+              scheduleSource,
+              injuriesUpdatedAt,
+              sofascore: loadingForm ? undefined : sofascoreFreshness,
               odds: loadingOdds ? null : {
                 total: oddsMap.size,
                 missing: Array.from(oddsMap.values()).filter((o) => o === null).length,

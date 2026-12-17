@@ -13,7 +13,7 @@ vi.mock('./espn', () => ({ fetchEspnLeagueData: vi.fn() }));   // never the real
 import { fetchLeagueData } from './fotmob';
 import { fetchEspnLeagueData } from './espn';
 import { buildTeamFixtures, getLeagueFixturesCached } from './fixturesCache';
-import { MIN_FORCE_REFRESH_MS } from './mongoCache';
+import { MIN_FORCE_REFRESH_MS, resetFailureThrottle } from './mongoCache';
 import { makeMatch } from './testUtils';
 
 // 20-team table: team id N sits at position N
@@ -58,7 +58,7 @@ describe('getLeagueFixturesCached', () => {
 
   const espnMock = vi.mocked(fetchEspnLeagueData);
 
-  beforeEach(() => { doc = null; vi.clearAllMocks(); espnMock.mockRejectedValue(new Error('ESPN down')); });
+  beforeEach(() => { doc = null; vi.clearAllMocks(); resetFailureThrottle(); espnMock.mockRejectedValue(new Error('ESPN down')); });
 
   it('fetches on a miss, stores a Mongo-safe doc and returns a Map of table positions with cachedAt', async () => {
     fetchMock.mockResolvedValue(league());
@@ -90,7 +90,7 @@ describe('getLeagueFixturesCached', () => {
 
   it('returns an empty result (no throw) when FotMob fails and nothing is cached', async () => {
     fetchMock.mockRejectedValue(new Error('down'));
-    expect(await getLeagueFixturesCached(47)).toEqual({ matches: [], tablePositions: new Map(), currentRound: null, cachedAt: null });
+    expect(await getLeagueFixturesCached(47)).toEqual({ matches: [], tablePositions: new Map(), currentRound: null, cachedAt: null, source: null });
   });
 
   it('never caches an empty FotMob answer (HTTP error looks like empty data)', async () => {
@@ -139,7 +139,7 @@ describe('getLeagueFixturesCached', () => {
 
     it('does not use ESPN for a league without a slug (Ukraine) and returns an empty result', async () => {
       fetchMock.mockRejectedValue(new Error('FotMob 401'));
-      expect(await getLeagueFixturesCached(441)).toEqual({ matches: [], tablePositions: new Map(), currentRound: null, cachedAt: null });
+      expect(await getLeagueFixturesCached(441)).toEqual({ matches: [], tablePositions: new Map(), currentRound: null, cachedAt: null, source: null });
       expect(espnMock).not.toHaveBeenCalled();
     });
 

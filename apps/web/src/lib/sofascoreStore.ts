@@ -83,3 +83,21 @@ export async function getSofascoreLinks(leagueId: number, players: SquadRef[]): 
 export async function getSofascoreSeasonStats(leagueId: number, players: SquadRef[]): Promise<Map<number, SofascoreSeasonStats>> {
   return sofascoreSeasonStats(await getSofascoreLinks(leagueId, players));
 }
+
+export interface SofascoreFreshness {
+  matches: number;
+  /** Kick-off of the newest imported match (ISO) — how far the form data reaches; null with no data. */
+  latestMatchAt: string | null;
+}
+
+/** How current the Sofascore data of a league is; null for leagues without a Sofascore source. Never throws. */
+export async function getSofascoreFreshness(leagueId: number): Promise<SofascoreFreshness | null> {
+  if (!usesSofascore(leagueId)) return null;
+  try {
+    const matches = await getSofascoreMatches(leagueId);
+    const latest = matches.reduce((t, m) => Math.max(t, m.startTimestamp), 0);
+    return { matches: matches.length, latestMatchAt: latest ? new Date(latest * 1000).toISOString() : null };
+  } catch {
+    return { matches: 0, latestMatchAt: null };
+  }
+}

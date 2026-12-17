@@ -1,5 +1,5 @@
 import { getDb } from './mongodb';
-import { deleteCache } from './mongoCache';
+import { deleteCache, getCachedAt } from './mongoCache';
 import { getTeamPlayersCached } from './fotmobCache';
 import type { PlayerInjuryInfo } from './fotmob';
 
@@ -142,4 +142,15 @@ export async function fetchPlayerInjuryFresh(playerId: number): Promise<PlayerIn
 /** Evicts the FotMob injury cache entry for a player. */
 export async function evictInjuryCache(playerId: number): Promise<void> {
   await deleteCache(INJURY_CACHE_COLLECTION, { playerId });
+}
+
+/**
+ * When the FotMob team data behind the live `injured` flags was last refreshed — the OLDEST of the given teams' documents,
+ * since the oldest is the weakest link; null when none is cached. If FotMob's www API is blocked these documents stop
+ * refreshing and the flags freeze, which nothing else shows.
+ */
+export async function getInjuryDataUpdatedAt(teamIds: number[]): Promise<Date | null> {
+  const stamps = await Promise.all(Array.from(new Set(teamIds)).map((teamId) => getCachedAt('fotmob_players', { teamId })));
+  const present = stamps.filter((d): d is Date => d !== null);
+  return present.length ? present.reduce((a, b) => (b < a ? b : a)) : null;
 }
