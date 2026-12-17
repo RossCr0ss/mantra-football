@@ -32,6 +32,24 @@ MongoDB is already running for squad persistence. Adding Redis would increase in
 
 ---
 
+## Fetcher contract: a failure is never an answer
+
+`withCache` stores whatever the fetcher returns. So **a fetcher feeding the cache must THROW when the upstream cannot be read** (HTTP 401/403/5xx, network error, a body that is not the expected shape) and return `[]` / `null` only when the upstream really answered "nothing". Never `catch { return [] }` / `if (!res.ok) return null` in such a fetcher.
+
+Why it matters: `fotmob_match_cards` stores `{cards: []}` for 7 days (a match with no cards is a real answer), and `fotmob_odds` stores `null` (`nullIsValid`). While FotMob's `www` API answered 403, the old fetchers returned `[]`/`null` and the cache recorded "no cards"/"no odds" — 163 of 184 card documents in the dev database were such (all from 2026-12-04), hiding every card, so suspensions and yellow counts were wrong for a week at a time. With a throwing fetcher `withCache` serves the stale document when there is one; otherwise the error reaches the wrapper, which decides how to degrade **without storing** (`getMatchOddsCached` → `null`, suspension check → skips that match for this request).
+
+`withCache`'s own guard (never replace a good doc with an empty array / null) only covers *bare* arrays and, unless `nullIsValid`, null. Values wrapped in an object (`{cards}`, `{matches}`, `{results}`) bypass it — the fetcher contract above is the only protection there.
+
+### Clean-up migration (once per database)
+`scripts/migrations/2026-12-purge-failure-cache-docs.ts` deletes the cache documents that recorded a failure as an answer (empty `fotmob_match_cards` / `fotmob_form` / `fotmob_search`, null `fotmob_odds` / season / player-team / player-position / rich-stats). Real content is never touched; it is idempotent. Cost: each deleted match-cards document is fetched again once.
+```
+TARGET_MONGODB_URI=<uri> node scripts/migrations/2026-12-purge-failure-cache-docs.ts --dry-run   # count
+TARGET_MONGODB_URI=<uri> node scripts/migrations/2026-12-purge-failure-cache-docs.ts --yes       # delete
+```
+Run it against production **after** the fixed code is deployed (before, the old code would write the same documents again). Without `TARGET_MONGODB_URI` it uses the local database from `apps/web/.env.local`.
+
+---
+
 ## Fixtures cache (`fixturesCache.ts`)
 
 `getLeagueFixturesCached(leagueId, { forceRefresh })` is a thin wrapper over `withCache` (collection **`fixtures_league`**, `CACHE_TTL.FIXTURES`) — it has no cache logic of its own, so SWR, stale-on-failure and the forced-refresh throttle behave exactly as above. Mongo cannot store a `Map`, so the stored document is `{ leagueId, cachedAt, data: { tablePositions: Record<string, number>, matches, currentRound } }` and the wrapper converts back to a `Map`. FotMob is tried first, then ESPN (`lib/espn.ts`, `docs/espn.md`) for leagues with an `espnSlug`; the document records `source` (`'fotmob'` | `'espn'`). If both fail and nothing is cached it returns an empty result (never throws); an empty answer is never stored.

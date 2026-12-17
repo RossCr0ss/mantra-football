@@ -35,6 +35,22 @@ describe('getLeagueSuspensionInfo', () => {
     expect(getMatchCardEventsCached).toHaveBeenCalledTimes(1);
   });
 
+  it('skips a match whose cards cannot be read instead of failing the whole league', async () => {
+    setup(
+      [
+        makeMatch({ matchId: 'ok', homeId: 1, awayId: 2, finished: true, date: daysAgo(3) }),
+        makeMatch({ matchId: 'blocked', homeId: 1, awayId: 2, finished: true, date: daysAgo(5) }),
+      ],
+      { ok: [card(10, 'Yellow')] },
+    );
+    vi.mocked(getMatchCardEventsCached).mockImplementation(async (id: string) => {
+      if (id === 'blocked') throw new Error('FotMob matchDetails: HTTP 403');
+      return id === 'ok' ? [card(10, 'Yellow')] : [];
+    });
+    const info = await getLeagueSuspensionInfo(47);
+    expect(info.get(10)?.seasonYellowCards).toBe(1);
+  });
+
   it('treats a second yellow as a sending-off, but not outside the ~12 day window', async () => {
     setup(
       [

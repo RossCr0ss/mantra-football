@@ -4,7 +4,8 @@ import { fetchMatchOdds, fetchMatchCardEvents } from './matches';
 const fetchMock = vi.fn();
 beforeEach(() => vi.stubGlobal('fetch', fetchMock));
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); fetchMock.mockReset(); });
-const respond = (body: unknown, status = 200) => fetchMock.mockResolvedValue(new Response(JSON.stringify(body), { status }));
+// A fresh Response per call: a body can be read once, and errors are no longer swallowed by the fetchers.
+const respond = (body: unknown, status = 200) => fetchMock.mockImplementation(async () => new Response(JSON.stringify(body), { status }));
 
 const market = (selections: { name: string; oddsDecimal: string }[]) => ({ odds: { matchfactMarkets: [{ selections }] } });
 
@@ -29,16 +30,23 @@ describe('fetchMatchOdds', () => {
     expect(await fetchMatchOdds('1')).toEqual({ home: null, draw: 3.1, away: null });
   });
 
-  it('returns null for no markets, empty id, HTTP errors, 204 and network errors', async () => {
+  it('returns null when FotMob answered and has no odds: no markets, empty id, 404, 204', async () => {
     respond({ odds: null });
     expect(await fetchMatchOdds('1')).toBeNull();
     expect(await fetchMatchOdds('')).toBeNull();
     respond({}, 404);
     expect(await fetchMatchOdds('1')).toBeNull();
-    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    fetchMock.mockImplementation(async () => new Response(null, { status: 204 }));
     expect(await fetchMatchOdds('1')).toBeNull();
+  });
+
+  it('throws when FotMob cannot be read, so a block never looks like "no odds" to the cache', async () => {
+    respond({}, 403);
+    await expect(fetchMatchOdds('1')).rejects.toThrow('403');
+    respond({}, 500);
+    await expect(fetchMatchOdds('1')).rejects.toThrow('500');
     fetchMock.mockRejectedValue(new Error('down'));
-    expect(await fetchMatchOdds('1')).toBeNull();
+    await expect(fetchMatchOdds('1')).rejects.toThrow('down');
   });
 });
 
@@ -59,12 +67,21 @@ describe('fetchMatchCardEvents', () => {
     ]);
   });
 
-  it('returns [] when events are missing, HTTP fails, or the request throws', async () => {
+  it('returns [] when the match has no card events (a real answer)', async () => {
     respond({ content: {} });
     expect(await fetchMatchCardEvents('m')).toEqual([]);
-    respond({}, 500);
+    respond({ content: { matchFacts: { events: { events: [{ type: 'Goal', playerId: 1 }] } } } });
     expect(await fetchMatchCardEvents('m')).toEqual([]);
+  });
+
+  it('throws when FotMob cannot be read, so a block is never cached as "no cards" for a week', async () => {
+    respond({}, 401);
+    await expect(fetchMatchCardEvents('m')).rejects.toThrow('401');
+    respond({}, 403);
+    await expect(fetchMatchCardEvents('m')).rejects.toThrow('403');
+    respond({ somethingElse: true });
+    await expect(fetchMatchCardEvents('m')).rejects.toThrow('no content');
     fetchMock.mockRejectedValue(new Error('x'));
-    expect(await fetchMatchCardEvents('m')).toEqual([]);
+    await expect(fetchMatchCardEvents('m')).rejects.toThrow('x');
   });
 });

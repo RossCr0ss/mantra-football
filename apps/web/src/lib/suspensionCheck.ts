@@ -40,7 +40,8 @@ export async function getLeagueSuspensionInfo(
     .slice(-MAX_MATCHES_SCANNED);
 
   const perMatch = await Promise.all(
-    finished.map((m) => getMatchCardEventsCached(m.matchId).then((cards) => ({ match: m, cards }))),
+    // A match whose cards cannot be read right now (FotMob blocked, nothing cached) is skipped for this request only.
+    finished.map((m) => getMatchCardEventsCached(m.matchId).then((cards) => ({ match: m, cards }), () => ({ match: m, cards: [] }))),
   );
 
   const now = Date.now();

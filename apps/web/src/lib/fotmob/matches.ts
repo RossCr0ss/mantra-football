@@ -7,51 +7,51 @@ import type { FixtureOdds, MatchCardEvent } from './types';
  * Used to reconstruct season-long card accumulation (see suspensionCheck.ts),
  * since neither the team-squad endpoint nor the season CDN stat lists carry
  * this reliably yet this early in a season.
+ *
+ * THROWS when FotMob cannot be read (HTTP error such as the www 401/403 block, network error, a body without `content`).
+ * `[]` means "this match really had no cards": the result is cached for a week, so a failure must never look like it.
  */
 export async function fetchMatchCardEvents(matchId: string): Promise<MatchCardEvent[]> {
-  try {
-    const res = await fotmobFetch(`https://www.fotmob.com/api/data/matchDetails?matchId=${matchId}`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    const events = data?.content?.matchFacts?.events?.events ?? [];
-    if (!Array.isArray(events)) return [];
+  const res = await fotmobFetch(`https://www.fotmob.com/api/data/matchDetails?matchId=${matchId}`);
+  if (!res.ok) throw new Error(`FotMob matchDetails ${matchId}: HTTP ${res.status}`);
+  const data = await res.json();
+  if (!data?.content) throw new Error(`FotMob matchDetails ${matchId}: no content`);
+  const events = data.content.matchFacts?.events?.events ?? [];
+  if (!Array.isArray(events)) return [];
 
-    const cards: MatchCardEvent[] = [];
-    for (const e of events) {
-      if (e?.type !== 'Card') continue;
-      if (e.card !== 'Yellow' && e.card !== 'Red' && e.card !== 'YellowRed') continue;
-      const playerId = e.playerId ?? e.player?.id;
-      if (!playerId) continue;
-      cards.push({
-        playerId: Number(playerId),
-        playerName: e.fullName ?? e.player?.name ?? e.nameStr ?? '',
-        card: e.card,
-        minute: Number(e.time ?? 0),
-      });
-    }
-    return cards;
-  } catch {
-    return [];
+  const cards: MatchCardEvent[] = [];
+  for (const e of events) {
+    if (e?.type !== 'Card') continue;
+    if (e.card !== 'Yellow' && e.card !== 'Red' && e.card !== 'YellowRed') continue;
+    const playerId = e.playerId ?? e.player?.id;
+    if (!playerId) continue;
+    cards.push({
+      playerId: Number(playerId),
+      playerName: e.fullName ?? e.player?.name ?? e.nameStr ?? '',
+      card: e.card,
+      minute: Number(e.time ?? 0),
+    });
   }
+  return cards;
 }
 
 /**
  * Fetch 1×2 betting odds for a specific match from FotMob.
  * Requires FOTMOB_CCODE3 and FOTMOB_BETTING_PROVIDER env vars (defaults: UKR / 22Bet_Ukraine).
  * Called server-side from the /api/matches/[id]/odds route.
+ *
+ * `null` = FotMob answered and has no odds for the match (204 / 404 / no market). THROWS when FotMob cannot be read
+ * (HTTP 401/403/5xx, network error): the cache treats `null` as a real answer, so a failure must not look like one —
+ * it would overwrite good cached odds.
  */
 export async function fetchMatchOdds(matchId: string): Promise<FixtureOdds | null> {
   if (!matchId) return null;
   const ccode3 = process.env.FOTMOB_CCODE3 ?? 'UKR';
   const provider = process.env.FOTMOB_BETTING_PROVIDER ?? '22Bet_Ukraine';
-  try {
-    const res = await fotmobFetch(`https://www.fotmob.com/api/data/matchOdds?matchId=${matchId}&ccode3=${ccode3}&bettingProvider=${provider}`);
-    if (!res.ok || res.status === 204) return null;
-    const data = await res.json() as Record<string, unknown>;
-    return parseMatchOdds(data);
-  } catch {
-    return null;
-  }
+  const res = await fotmobFetch(`https://www.fotmob.com/api/data/matchOdds?matchId=${matchId}&ccode3=${ccode3}&bettingProvider=${provider}`);
+  if (res.status === 204 || res.status === 404) return null;
+  if (!res.ok) throw new Error(`FotMob matchOdds ${matchId}: HTTP ${res.status}`);
+  return parseMatchOdds(await res.json() as Record<string, unknown>);
 }
 
 /**

@@ -166,6 +166,8 @@ export async function getLeaguePreviousSeasonIdCached(
 
 // ─── Match odds ───────────────────────────────────────────────────────────────
 
+// `fetchMatchOdds` throws when FotMob is unreachable, so a failure can't replace cached odds with null. With nothing
+// cached the failure is answered with null for this request only — it is not stored.
 export function getMatchOddsCached(
   matchId: string,
   opts?: Opts,
@@ -176,7 +178,7 @@ export function getMatchOddsCached(
     CACHE_TTL.ODDS,
     () => fetchMatchOdds(matchId),
     { ...opts, nullIsValid: true }, // null = no odds offered, a real answer
-  );
+  ).catch(() => null);
 }
 
 // ─── Per-player season stats (from playerData endpoint) ──────────────────────
@@ -227,8 +229,10 @@ export function getPlayerPrimaryPositionCached(
 
 // ─── Match card events (season-long suspension tracking) ──────────────────────
 
-// Wrapped in an object — a finished match with zero cards is common and must
-// stay cached, but withCache's isEmptyArr guard would otherwise re-fetch it forever.
+// Wrapped in an object — a finished match with zero cards must stay cached, but withCache's isEmptyArr guard would
+// otherwise re-fetch it forever. That also means `{cards: []}` is stored as a real answer for MATCH_CARDS (7 days), so
+// `fetchMatchCardEvents` THROWS on any upstream failure (never returns [] for one). The error propagates from here:
+// callers decide how to degrade (suspensionCheck skips the match for this request, nothing is stored).
 export function getMatchCardEventsCached(
   matchId: string,
   opts?: Opts,
