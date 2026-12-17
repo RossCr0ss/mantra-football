@@ -34,7 +34,10 @@ empty database and local dev picks up fresh syncs immediately.
 Update loop after matchdays: **click Sync Sofascore on localhost (once per league) → `node scripts/sofascore/export.ts` (all leagues; `--league 47` for one) → commit the JSON → deploy.**
 The export **never shrinks a snapshot**: it writes the union of the database and the file already on disk (database wins per `eventId`, newest season only — `mergeSofascoreMatches`), and a league with nothing in the database keeps its file untouched. This matters because the sync button skips every match the status endpoint lists, and that list includes the bundled snapshot — so a database that was only synced incrementally holds just the newest matches. (Before this rule an export from such a database overwrote the committed files with the incremental subset, or with empty ones.)
 Unused substitutes are left out of the files. (~550 KB for 14 UPL rounds; a full 380-match league ≈ 2 MB. The bundled data is public match statistics; keep the repo private if Sofascore's terms matter to you.)
-Alternative that writes to the production database instead: `TARGET_MONGODB_URI=<uri> node scripts/sofascore/copy.ts` (`--dry-run` counts).
+Alternative that writes to the production database instead — **no redeploy, so the better way to keep injuries and suspensions current** (they change every few days):
+`TARGET_MONGODB_URI=<uri> node scripts/sofascore/copy.ts --all` (or `--league 47`; `--dry-run` counts and needs no target). It copies matches and the absences snapshot after a local sync; it
+never deletes, never replaces a production match that has `cards` with a copy that lacks them, and replaces the absences only with a snapshot taken later. Production reads the database over the bundled files,
+so the new data shows at once. The deployed "Sync on localhost" button stays disabled on purpose: Sofascore refuses browsers on other origins (403) and we do not work around it.
 
 ### Fallback without the button
 `scripts/sofascore/collect.browser.js` (paste into the DevTools console on sofascore.com → downloads a JSON file) +
