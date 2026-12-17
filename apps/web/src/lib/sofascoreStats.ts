@@ -1,5 +1,8 @@
 import { clubSimilarity, sharedSurnameSimilarity, tokenCoverage } from '@/lib/nameMatch';
-import { seasonRating, type SofascoreMatch, type SofascorePlayerRow } from '@/lib/sofascore';
+import {
+  seasonRating,
+  type SofascoreAbsence, type SofascoreAvailability, type SofascoreMatch, type SofascorePlayerRow,
+} from '@/lib/sofascore';
 import type { PlayerRecentMatch } from '@/lib/fotmob';
 
 /**
@@ -135,6 +138,90 @@ export function formFromSofascore(linked: LinkedPlayer, leagueId: number, withRa
       started: !!row && row.started && minutes > 0,
     };
   });
+}
+
+
+// ─── Cards → suspension info ──────────────────────────────────────────────────────────────────────────────────
+
+export interface SofascoreCardSummary {
+  /** Yellow cards of the season (a second yellow is a sending-off, not counted here — like the FotMob-based count). */
+  seasonYellowCards: number;
+  /** A sending-off (red / second yellow) in the player's latest carded match, within `recencyDays` of `now`. */
+  redCardLastMatch: boolean;
+  lastCardedMatchDate: string | null;
+}
+
+/**
+ * Card summary per linked squad player from the imported matches' `cards`. Same rules as the FotMob-based
+ * `getLeagueSuspensionInfo` (a later card overrides "red in the last match"), so the two can be combined. Only players with
+ * at least one card are returned. Matches without a `cards` field (imported before cards were read) contribute nothing.
+ */
+export function cardSummaryFromSofascore(
+  linked: Map<number, LinkedPlayer>,
+  now: number = Date.now(),
+  recencyDays = 12,
+): Map<number, SofascoreCardSummary> {
+  const out = new Map<number, SofascoreCardSummary>();
+  linked.forEach((l, squadId) => {
+    let summary: SofascoreCardSummary | null = null;
+    for (const m of l.teamMatches) {
+      for (const c of [...(m.cards ?? [])].sort((a, b) => a.minute - b.minute)) {
+        if (c.playerId !== l.sofascorePlayerId) continue;
+        summary ??= { seasonYellowCards: 0, redCardLastMatch: false, lastCardedMatchDate: null };
+        if (c.card === 'yellow') summary.seasonYellowCards += 1;
+        const ageDays = (now - m.startTimestamp * 1000) / 86_400_000;
+        summary.redCardLastMatch = c.card !== 'yellow' && ageDays <= recencyDays;
+        summary.lastCardedMatchDate = new Date(m.startTimestamp * 1000).toISOString();
+      }
+    }
+    if (summary) out.set(squadId, summary);
+  });
+  return out;
+}
+
+// ─── Absences → squad players ─────────────────────────────────────────────────────────────────────────────────
+
+export interface MatchedAbsence extends SofascoreAbsence {
+  /** When the snapshot was taken. */
+  fetchedAt: string;
+}
+
+/**
+ * Squad players that are on the absences list ahead of their team's next match: club by name similarity, then the player by
+ * name token coverage within that club's list, else a unique shared surname (not when a squad teammate shares it). An
+ * ambiguous best match is skipped — no data beats another player's injury.
+ */
+export function matchAbsences(availability: SofascoreAvailability, players: SquadRef[]): Map<number, MatchedAbsence> {
+  const teamFor = (teamName: string) => {
+    let best: { team: SofascoreAvailability['teams'][number]; score: number } | null = null;
+    for (const team of availability.teams) {
+      const score = clubSimilarity(teamName, team.teamName);
+      if (score >= MIN_TEAM_SIMILARITY && (!best || score > best.score)) best = { team, score };
+    }
+    return best?.team ?? null;
+  };
+
+  const out = new Map<number, MatchedAbsence>();
+  for (const p of players) {
+    const team = teamFor(p.teamName);
+    if (!team || team.missing.length === 0) continue;
+
+    const scored = team.missing
+      .map((a) => ({ a, score: tokenCoverage(p.name, a.name) }))
+      .filter((c) => c.score >= MIN_NAME_COVERAGE)
+      .sort((x, y) => y.score - x.score);
+    if (scored.length > 1 && scored[1].score === scored[0].score) continue;
+
+    let found: SofascoreAbsence | null = scored[0]?.a ?? null;
+    if (!found) {
+      const bySurname = team.missing.filter((a) => sharedSurnameSimilarity(p.name, a.name) >= MIN_SURNAME_SIMILARITY);
+      const teammates = players.filter((q) => q !== p && teamFor(q.teamName) === team && sharedSurnameSimilarity(p.name, q.name) >= MIN_SURNAME_SIMILARITY);
+      if (bySurname.length !== 1 || teammates.length > 0) continue;
+      found = bySurname[0];
+    }
+    out.set(p.id, { ...found, fetchedAt: availability.fetchedAt });
+  }
+  return out;
 }
 
 export { mergeSofascoreMatches } from '@/lib/sofascore';

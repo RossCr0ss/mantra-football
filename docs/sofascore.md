@@ -13,13 +13,16 @@ Sofascore's scale differs, so the two are never mixed. Suspensions come from upl
 Sofascore answers **server-side** requests with HTTP 403 (checked from Node and curl, www and api hosts) while the same API sends
 `access-control-allow-origin: *`. So the **user's browser** reads it: the **Sync Sofascore** button (top-right of the league nav, only for leagues with
 `sofascoreTournamentId`) runs `lib/sofascoreSync.ts` client-side:
-1. `GET /api/leagues/441/sofascore` → ids of the matches already stored;
+1. `GET /api/leagues/441/sofascore` → ids of the matches already stored **complete** (with `cards`; a match imported before cards were read is read again);
 2. Sofascore `unique-tournament/218/seasons` → newest season id (fallback `sofascoreSeasonId` in `leagues.ts` — update it every season);
-3. `events/round/{1..}` until an empty round → every finished match; only the **new** ones get `event/{id}/lineups` (≈250 ms between requests);
+3. `events/round/{1..}` until an empty round → every finished match; only the **new** ones get `event/{id}/lineups` **and `event/{id}/incidents`** (cards) (≈250 ms between requests);
 4. each match is parsed in the browser (`parseSofascoreMatch`) and posted in batches of 8 to `POST /api/leagues/441/sofascore`, which re-validates
-   (`sanitizeSofascoreMatch`) and upserts into Mongo. Then the page refreshes.
+   (`sanitizeSofascoreMatch`) and upserts into Mongo. A match whose incidents cannot be read is stored without `cards`, so the next sync retries it;
+5. **absences**: the lineups of every team's *next* match (`notstarted` events of the rounds already read; ≤ 24 requests) → `missingPlayers` → posted as one
+   snapshot `{ availability: { teams } }`, which replaces the league's stored one. Always re-read, not only for new matches.
+   Then the page refreshes.
 
-The button syncs the league whose page you are on (first sync of a 380-match league ≈ 2 min at 250 ms per request; later syncs only fetch new matches). Belgium's play-off rounds use a different URL scheme and are not covered. Click it after matchdays; a second click with nothing new says "Up to date". If Sofascore refuses the browser too (403/429) the button shows the reason.
+The button syncs the league whose page you are on (first sync of a 380-match league ≈ 4 min at 250 ms per request — two requests per match; later syncs only fetch new matches. The first sync after cards were added reads every match again). Belgium's play-off rounds use a different URL scheme and are not covered. Click it after matchdays; a second click with nothing new says "Up to date". If Sofascore refuses the browser too (403/429) the button shows the reason.
 We do not try to evade the block (no header tricks, no proxies, no headless browsers). **It is a snapshot** — ratings only change when someone syncs.
 
 ### Production without any database writes: the bundled snapshot
@@ -37,17 +40,30 @@ Alternative that writes to the production database instead: `TARGET_MONGODB_URI=
 `scripts/sofascore/collect.browser.js` (paste into the DevTools console on sofascore.com → downloads a JSON file) +
 `node scripts/sofascore/import.ts <file.json> [--dry-run]` (Node ≥ 22.18, `MONGODB_URI` from `apps/web/.env.local`) do the same through a file.
 
+## Cards, injuries and suspensions (the FotMob `www` replacement)
+FotMob's match events (cards) and team `injured` flags are unreachable while its `www` API is blocked, so Sofascore is the source for them — verified live on all
+five leagues (Dec 2026, probes `scripts/sofascore/probe*.browser.js`):
+- **Cards**: `event/{id}/incidents` → `incidentType: "card"`, `incidentClass` `yellow` / `red` / `yellowRed` (2nd yellow), `isHome`, `time`, `player.id`, `rescinded`. Stored as `cards` on the match
+  (`absent` = not imported yet, `[]` = nobody carded). Feeds the yellow count and "red in the last match" (`cardSummaryFromSofascore` → `addSofascoreSuspensions`, never lowering FotMob's own count).
+- **Absences**: `event/{id}/lineups` → `{home,away}.missingPlayers[]` of an **upcoming** match, present even before the lineups are confirmed. Entry: `type` `missing` / `doubtful`, `reason`, `description`,
+  `expectedEndDate`, `player`. Codes seen: **1** injury / illness (description names it), **11** yellow-card accumulation, **12** yellow-or-red-card suspension, **13** red-card suspension,
+  **3** disciplinary charge, **4** national team / club decision (`absenceKind`; unknown codes = "other"). Stored per league as one document `sofascore_availability` (+ `availability` in the exported snapshot file).
+- **Ukraine (441) has no `missingPlayers` at all** — only cards. Its bans come from upl.ua, its injuries from nothing (see `docs/player-availability.md`).
+- How the app uses them: `matchAbsences` links an entry to a squad player (club + name, ambiguous → skipped); `missing` injuries / national-team duty / club decision become `PlayerInjuryInfo`
+  (name, expected return date) ahead of FotMob's flag (`getPlayerInjuriesBatch(players, { leagueId })`); `missing` suspensions become `nextMatchBan` (auto-Suspended on My Team);
+  `doubtful` is ignored. The snapshot is only as current as the last sync — its age shows in the Tour-page banner.
+
 ## Data model
 Collection **`sofascore_matches`** (plus the bundled snapshot with the same shape) — one document per finished match, key `{ leagueId, eventId }`, index `{ leagueId, seasonId }`, plus `importedAt`.
 Shape: `SofascoreMatch` in `lib/sofascore.ts` (header + `players: SofascorePlayerRow[]`: `rating`, `minutes`, `started`, `goals`,
-`assists`, `birthDate`, …). The newest `seasonId` present for the league is the one used.
+`assists`, `birthDate`, …, optional `cards`). The newest `seasonId` present for the league is the one used. Collection **`sofascore_availability`**: one document per league `{ leagueId, fetchedAt (server time), teams: [{ teamId, teamName, eventId, startTimestamp, missing: SofascoreAbsence[] }] }`.
 
 Endpoint facts (from a real HAR, fixture `lib/__fixtures__/sofascore-event-16413008.json`):
 - `lineups.{home,away}.players[]`: `statistics.rating` (null for short cameos / unused subs), `statistics.minutesPlayed`,
   `substitute` (false = starting XI), `statistics.goals` / `goalAssist`, `player.dateOfBirthTimestamp`.
 - **An entry's own `teamId` is the parent club for loaned players** (4 of 46 in the sample) — the parser takes the team from the lineup side.
 - The `…/team-events/total` endpoint only lists each team's last ~3 matches; the full season comes from `events/round/{n}`.
-- Not imported: incidents (cards), odds (FotMob already has them), xG, heat maps.
+- Not imported: other incidents (goals, substitutions), odds (FotMob already has them), xG, heat maps.
 
 ## How the app uses it (`lib/sofascoreStore.ts`, `lib/sofascoreStats.ts`, `lib/leagueForm.ts`)
 - **Linking** Sofascore players → squad players (FotMob ids): club by name similarity (`clubSimilarity` ≥ 0.8), then the player by name token

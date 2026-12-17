@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { SofascoreMatch, SofascorePlayerRow } from './sofascore';
-import { formFromSofascore, linkSofascoreToSquad, mergeSofascoreMatches, sofascoreSeasonStats } from './sofascoreStats';
+import type { SofascoreAbsence, SofascoreAvailability, SofascoreMatch, SofascorePlayerRow } from './sofascore';
+import { cardSummaryFromSofascore, formFromSofascore, linkSofascoreToSquad, matchAbsences, mergeSofascoreMatches, sofascoreSeasonStats } from './sofascoreStats';
 
 const row = (over: Partial<SofascorePlayerRow> & { playerId: number; name: string; teamId: number }): SofascorePlayerRow => ({
   position: 'M', birthDate: null, started: true, minutes: 90, rating: 7, goals: 0, assists: 0, ...over,
@@ -116,5 +116,74 @@ describe('mergeSofascoreMatches', () => {
     expect(mergeSofascoreMatches([], [m(1, 1, 1)])).toHaveLength(1);
     expect(mergeSofascoreMatches([m(1, 1, 1)], [])).toHaveLength(1);
     expect(mergeSofascoreMatches([], [])).toEqual([]);
+  });
+});
+
+describe('cardSummaryFromSofascore', () => {
+  const NOW = (T0 + 9 * day) * 1000;
+  const withCards = (m: SofascoreMatch, cards: SofascoreMatch['cards']): SofascoreMatch => ({ ...m, cards });
+  const ms = [
+    withCards(MATCHES[1], [{ playerId: 1, teamId: 10, card: 'yellow', minute: 20 }, { playerId: 3, teamId: 20, card: 'yellow', minute: 50 }]),
+    withCards(MATCHES[0], [{ playerId: 1, teamId: 10, card: 'yellow', minute: 70 }, { playerId: 2, teamId: 10, card: 'red', minute: 85 }]),
+  ];
+  const sums = cardSummaryFromSofascore(linkSofascoreToSquad(ms, SQUAD), NOW);
+
+  it('counts the season\'s yellow cards of a linked player and dates the last one', () => {
+    expect(sums.get(101)).toMatchObject({ seasonYellowCards: 2, redCardLastMatch: false });
+    expect(sums.get(101)?.lastCardedMatchDate).toBe(new Date((T0 + 7 * day) * 1000).toISOString());
+    expect(sums.get(103)).toMatchObject({ seasonYellowCards: 1 });
+  });
+
+  it('flags a red card in the latest carded match only while it is recent (12 days)', () => {
+    expect(sums.get(102)).toMatchObject({ seasonYellowCards: 0, redCardLastMatch: true });
+    const later = cardSummaryFromSofascore(linkSofascoreToSquad(ms, SQUAD), NOW + 20 * day * 1000);
+    expect(later.get(102)?.redCardLastMatch).toBe(false);
+  });
+
+  it('a second yellow is a sending-off but not a yellow in the count, and a later card clears "red last match"', () => {
+    const m = [withCards(MATCHES[1], [{ playerId: 1, teamId: 10, card: 'yellowRed', minute: 80 }]), withCards(MATCHES[0], [{ playerId: 1, teamId: 10, card: 'yellow', minute: 5 }])];
+    expect(cardSummaryFromSofascore(linkSofascoreToSquad(m, SQUAD), NOW).get(101)).toMatchObject({ seasonYellowCards: 1, redCardLastMatch: false });
+    const only = [withCards(MATCHES[1], [{ playerId: 1, teamId: 10, card: 'yellowRed', minute: 80 }]), MATCHES[0]];
+    expect(cardSummaryFromSofascore(linkSofascoreToSquad(only, SQUAD), NOW).get(101)).toMatchObject({ seasonYellowCards: 0, redCardLastMatch: true });
+  });
+
+  it('ignores matches imported before cards were read, and players without any card', () => {
+    expect(cardSummaryFromSofascore(linkSofascoreToSquad(MATCHES, SQUAD), NOW).size).toBe(0);
+    expect(sums.has(104)).toBe(false);
+  });
+});
+
+describe('matchAbsences', () => {
+  const absence = (over: Partial<SofascoreAbsence> & { playerId: number; name: string }): SofascoreAbsence => ({
+    position: 'M', status: 'missing', reason: 1, kind: 'injury', description: 'Knee Injury', expectedEnd: '2026-12-31', ...over,
+  });
+  const availability: SofascoreAvailability = {
+    leagueId: 441, fetchedAt: '2026-12-17T10:00:00.000Z',
+    teams: [
+      { teamId: 10, teamName: 'Zoria Luhansk', eventId: 1, startTimestamp: 1, missing: [absence({ playerId: 1, name: 'Anderson Jordan' }), absence({ playerId: 2, name: 'Ihor Perduta', reason: 13, kind: 'suspension' })] },
+      { teamId: 20, teamName: 'FC Kryvbas Kryvyi Rih', eventId: 2, startTimestamp: 1, missing: [absence({ playerId: 3, name: 'Volodymyr Vanat' })] },
+    ],
+  };
+  const found = matchAbsences(availability, SQUAD);
+
+  it('matches squad players by club and name, tolerating spelling differences', () => {
+    expect(found.get(101)).toMatchObject({ playerId: 1, kind: 'injury', expectedEnd: '2026-12-31', fetchedAt: '2026-12-17T10:00:00.000Z' });
+    expect(found.get(102)).toMatchObject({ kind: 'suspension', reason: 13 });
+    expect(found.get(103)).toMatchObject({ playerId: 3 }); // Vladimir ~ Volodymyr
+  });
+
+  it('leaves players who are not listed, and unknown clubs, alone', () => {
+    expect(found.has(104)).toBe(false);
+    expect(found.has(105)).toBe(false);
+  });
+
+  it('never matches a player of another club with the same name', () => {
+    const other = matchAbsences(availability, [{ id: 201, name: 'Anderson Jordan', teamName: 'Kryvbas Kryvyi Rih' }]);
+    expect(other.size).toBe(0);
+  });
+
+  it('skips an ambiguous match instead of guessing', () => {
+    const twins: SofascoreAvailability = { ...availability, teams: [{ ...availability.teams[0], missing: [absence({ playerId: 8, name: 'Ihor Perduta' }), absence({ playerId: 9, name: 'Ihor Perduta' })] }] };
+    expect(matchAbsences(twins, [SQUAD[1]]).size).toBe(0);
   });
 });

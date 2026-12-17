@@ -206,6 +206,13 @@ export function PlayerCard({
         </div>
       )}
 
+      {suspensionInfo?.nextMatchBan && (
+        <div className="rounded-lg border border-red-500/20 bg-red-950/20 px-2 py-1 text-center text-[10px] font-semibold text-red-400">
+          🚫 Suspended next match — {suspensionInfo.nextMatchBan.reason}
+          {suspensionInfo.nextMatchBan.until ? ` (until ${suspensionInfo.nextMatchBan.until})` : ''}
+        </div>
+      )}
+
       {suspensionInfo && suspensionInfo.seasonYellowCards >= yellowWarningThreshold
         && player.lineupStatus !== 'suspended' && (
         <div className="rounded-lg border border-orange-500/20 bg-orange-950/20 px-2 py-1 text-center text-[10px] font-semibold text-orange-400">

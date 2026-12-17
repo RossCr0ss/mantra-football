@@ -31,8 +31,9 @@ Players with `lineupStatus` set can still be **manually** added to the main XI b
 
 ### Suspensions
 
-Two sources set `suspended` automatically (`lineupStatusSource: 'auto'`, never over a manual status; applied by `TeamSquadView.applySuspensions`):
-- **Red / 2nd yellow in the player's most recent league match** (≤ ~12 days) — from FotMob match card events, all leagues (`suspensionCheck.ts`).
+Three sources set `suspended` automatically (`lineupStatusSource: 'auto'`, never over a manual status; applied by `TeamSquadView.applySuspensions`):
+- **Red / 2nd yellow in the player's most recent league match** (≤ ~12 days) — from FotMob match card events and the Sofascore match cards (`docs/sofascore.md`), all leagues (`suspensionCheck.ts`; FotMob's events are unreachable while its `www` API is blocked). Yellow counts take the larger of the two, so adding a source never lowers one.
+- **Sofascore lists the player as suspended for his team's next match** (`nextMatchBan`: red card, yellow-card accumulation, disciplinary charge, with the date he is expected back) — PL / Serie A / Belgium / LaLiga, from the last Sofascore sync. Shown as "🚫 Suspended next match".
 - **The league's official suspension list** (`suspensionSource` in `leagues.ts`) — only Ukraine (441) via https://www.upl.ua/en/people/suspensions (`lib/upl.ts`). The list covers disciplinary-committee bans and accumulated yellows that card events cannot see; only rows with competition `UPL` count (cup / UPL-2 / U-19 do not stop a league start). `matches` = matches left, `*` = open-ended (`null`). The player card shows "🚫 Official ban". Every squad player of such a league gets an info entry, so a lapsed ban clears the auto-suspension. If upl.ua is down and nothing is cached, only the card-based rule applies.
 
 Accumulated yellows without an official list stay a warning only ("ban risk" from `yellowCardWarningThreshold`). The ban threshold is **5** by default, **4 for Ukraine** (`yellowCardBanThreshold` in `leagues.ts`) — inferred from upl.ua listing 4-yellow players with no red as banned for 1 match, not from the UPL regulations text.
@@ -96,15 +97,17 @@ Both fields are stored on the `SquadPlayer` object inside the `squads` MongoDB c
 
 ## Injury data sources
 
-Injury info (`PlayerInjuryInfo`) is separate from `lineupStatus`. It comes from two sources, with DB override taking priority:
+Injury info (`PlayerInjuryInfo`) is separate from `lineupStatus`. It comes from three sources, in this priority:
 
 ```
 DB collection player_injuries (manual override)
           ↓ if not found or cleared=false
-FotMob /api/playerData?id={playerId}
+Sofascore absence (leagues with a Sofascore snapshot: injury name + expected return date)
+          ↓ if the player is not listed
+FotMob team data: the squad member's `injured` flag (no details)
 ```
 
-`getPlayerInjury(playerId)` in `injuries.ts` implements this logic.
+`getPlayerInjuriesBatch(players, { leagueId })` in `injuries.ts` implements all three (it needs the leagueId and player names for Sofascore); `getPlayerInjury(playerId)` (single player) only knows override → FotMob. Sofascore `doubtful` players do not count, suspensions go to `nextMatchBan`, and national-team duty / club decision count as unavailable. Ukraine has no Sofascore absences.
 
 ### DB override shape
 

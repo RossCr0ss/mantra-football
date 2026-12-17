@@ -4,11 +4,14 @@ import type { MatchCardEvent } from '@/lib/fotmob';
 vi.mock('@/lib/fixturesCache', () => ({ getLeagueFixturesCached: vi.fn() }));
 vi.mock('@/lib/fotmobCache', () => ({ getMatchCardEventsCached: vi.fn() }));
 vi.mock('@/lib/uplCache', () => ({ getUplSuspensionsCached: vi.fn() }));
+vi.mock('@/lib/sofascoreStore', () => ({ usesSofascore: vi.fn(), getSofascoreMatches: vi.fn(), getSofascoreAvailability: vi.fn() }));
 
 import { getLeagueFixturesCached } from '@/lib/fixturesCache';
 import { getMatchCardEventsCached } from '@/lib/fotmobCache';
 import { getUplSuspensionsCached } from '@/lib/uplCache';
-import { getLeagueSuspensionInfo, addOfficialBans } from './suspensionCheck';
+import { getSofascoreAvailability, getSofascoreMatches, usesSofascore } from '@/lib/sofascoreStore';
+import type { SofascoreAvailability, SofascoreMatch } from '@/lib/sofascore';
+import { getLeagueSuspensionInfo, addOfficialBans, addSofascoreSuspensions, getSquadSuspensionInfo, type PlayerSuspensionInfo } from './suspensionCheck';
 import { makeMatch } from './testUtils';
 
 const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
@@ -19,7 +22,7 @@ function setup(matches: ReturnType<typeof makeMatch>[], cards: Record<string, Ma
   vi.mocked(getMatchCardEventsCached).mockImplementation(async (id: string) => cards[id] ?? []);
 }
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => { vi.clearAllMocks(); vi.mocked(usesSofascore).mockReturnValue(false); });
 
 describe('getLeagueSuspensionInfo', () => {
   it('flags a red card in a recent match and counts only finished matches', async () => {
@@ -126,5 +129,94 @@ describe('addOfficialBans', () => {
     vi.mocked(getUplSuspensionsCached).mockRejectedValue(new Error('down'));
     const info = new Map();
     expect(await addOfficialBans(441, info, squad)).toBe(info);
+  });
+});
+
+describe('addSofascoreSuspensions', () => {
+  const NOW = Date.UTC(2026, 11, 17, 12);
+  const squad = [
+    { id: 1, name: 'Anderson Jordan', teamName: 'Zorya Luhansk' },
+    { id: 2, name: 'Ihor Perduta', teamName: 'Zorya Luhansk' },
+    { id: 3, name: 'Healthy Guy', teamName: 'Zorya Luhansk' },
+  ];
+  const row = (playerId: number, name: string) => ({ playerId, name, teamId: 10, position: 'M', birthDate: null, started: true, minutes: 90, rating: 7, goals: 0, assists: 0 });
+  const match = (eventId: number, daysAgoN: number, cards: SofascoreMatch['cards']): SofascoreMatch => ({
+    leagueId: 441, eventId, seasonId: 1, round: eventId, startTimestamp: (NOW - daysAgoN * 86_400_000) / 1000,
+    home: { id: 10, name: 'Zoria Luhansk' }, away: { id: 20, name: 'Other FC' }, homeScore: 1, awayScore: 0,
+    players: [row(11, 'Anderson Jordan'), row(12, 'Ihor Perduta'), row(13, 'Healthy Guy')], cards,
+  });
+  const availability = (missing: SofascoreAvailability['teams'][number]['missing']): SofascoreAvailability => ({
+    leagueId: 441, fetchedAt: '2026-12-16T10:00:00.000Z', teams: [{ teamId: 10, teamName: 'Zoria Luhansk', eventId: 5, startTimestamp: 1, missing }],
+  });
+  const absence = (playerId: number, name: string, over: object = {}) => ({ playerId, name, position: 'M', status: 'missing' as const, reason: 13, kind: 'suspension' as const, description: 'red_card_suspension', expectedEnd: '2026-12-21', ...over });
+
+  beforeEach(() => vi.mocked(usesSofascore).mockReturnValue(true));
+
+  it('returns the info untouched for leagues without Sofascore or an empty squad', async () => {
+    vi.mocked(usesSofascore).mockReturnValue(false);
+    const info = new Map<number, PlayerSuspensionInfo>();
+    expect(await addSofascoreSuspensions(47, info, squad, NOW)).toBe(info);
+    vi.mocked(usesSofascore).mockReturnValue(true);
+    expect(await addSofascoreSuspensions(441, info, [], NOW)).toBe(info);
+  });
+
+  it('adds the cards of imported matches when FotMob knows nothing (its match events are unreachable)', async () => {
+    vi.mocked(getSofascoreMatches).mockResolvedValue([match(1, 20, [{ playerId: 11, teamId: 10, card: 'yellow', minute: 9 }]), match(2, 3, [{ playerId: 11, teamId: 10, card: 'yellow', minute: 40 }, { playerId: 12, teamId: 10, card: 'red', minute: 88 }])]);
+    vi.mocked(getSofascoreAvailability).mockResolvedValue(null);
+    const out = await addSofascoreSuspensions(441, new Map(), squad, NOW);
+    expect(out.get(1)).toMatchObject({ seasonYellowCards: 2, redCardLastMatch: false });
+    expect(out.get(2)).toMatchObject({ redCardLastMatch: true });
+    expect(out.has(3)).toBe(false); // nothing known, no absence data → no entry
+  });
+
+  it('never lowers what FotMob already counted (larger yellow count, red in either source)', async () => {
+    vi.mocked(getSofascoreMatches).mockResolvedValue([match(1, 3, [{ playerId: 11, teamId: 10, card: 'yellow', minute: 9 }])]);
+    vi.mocked(getSofascoreAvailability).mockResolvedValue(null);
+    const fotmob = new Map([[1, { redCardLastMatch: true, seasonYellowCards: 4, lastCardedMatchDate: '2026-12-10T00:00:00.000Z' }]]);
+    expect((await addSofascoreSuspensions(441, fotmob, squad, NOW)).get(1)).toMatchObject({ seasonYellowCards: 4, redCardLastMatch: true });
+  });
+
+  it('flags a player Sofascore lists as suspended for the next match, and gives every squad player an entry once absence data exists', async () => {
+    vi.mocked(getSofascoreMatches).mockResolvedValue([]);
+    vi.mocked(getSofascoreAvailability).mockResolvedValue(availability([absence(12, 'Ihor Perduta')]));
+    const out = await addSofascoreSuspensions(441, new Map(), squad, NOW);
+    expect(out.get(2)?.nextMatchBan).toEqual({ reason: 'Red card suspension', until: '2026-12-21' });
+    expect(out.get(1)).toEqual({ redCardLastMatch: false, seasonYellowCards: 0, lastCardedMatchDate: null }); // so a lapsed ban can be cleared
+    expect(out.get(3)?.nextMatchBan).toBeUndefined();
+  });
+
+  it('does not treat injuries, doubtful players or national-team duty as suspensions', async () => {
+    vi.mocked(getSofascoreMatches).mockResolvedValue([]);
+    vi.mocked(getSofascoreAvailability).mockResolvedValue(availability([
+      absence(11, 'Anderson Jordan', { reason: 1, kind: 'injury', description: 'Knee Injury' }),
+      absence(12, 'Ihor Perduta', { status: 'doubtful' }),
+      absence(13, 'Healthy Guy', { reason: 4, kind: 'other', description: 'national_team' }),
+    ]));
+    const out = await addSofascoreSuspensions(441, new Map(), squad, NOW);
+    expect([1, 2, 3].map((id) => out.get(id)?.nextMatchBan)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('gives no entries when the league has no absence data at all (Ukraine) — nobody is "cleared" by silence', async () => {
+    vi.mocked(getSofascoreMatches).mockResolvedValue([]);
+    vi.mocked(getSofascoreAvailability).mockResolvedValue(availability([]));
+    expect((await addSofascoreSuspensions(441, new Map(), squad, NOW)).size).toBe(0);
+  });
+
+  it('falls back to the unchanged info when Sofascore data cannot be read', async () => {
+    vi.mocked(getSofascoreMatches).mockRejectedValue(new Error('db down'));
+    vi.mocked(getSofascoreAvailability).mockResolvedValue(null);
+    const info = new Map<number, PlayerSuspensionInfo>();
+    expect(await addSofascoreSuspensions(441, info, squad, NOW)).toBe(info);
+  });
+});
+
+describe('getSquadSuspensionInfo', () => {
+  it('survives every layer failing and still answers', async () => {
+    vi.mocked(getLeagueFixturesCached).mockRejectedValue(new Error('no fixtures'));
+    vi.mocked(usesSofascore).mockReturnValue(true);
+    vi.mocked(getSofascoreMatches).mockRejectedValue(new Error('x'));
+    vi.mocked(getSofascoreAvailability).mockRejectedValue(new Error('x'));
+    vi.mocked(getUplSuspensionsCached).mockRejectedValue(new Error('x'));
+    expect((await getSquadSuspensionInfo(441, [{ id: 1, name: 'A B', teamName: 'T' }])).size).toBe(0);
   });
 });

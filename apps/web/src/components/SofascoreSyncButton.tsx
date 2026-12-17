@@ -39,8 +39,13 @@ export default function SofascoreSyncButton({ leagueId }: { leagueId: number }) 
       const r = await syncSofascore({
         leagueId, tournamentId, fallbackSeasonId: league?.sofascoreSeasonId, onProgress: setMessage,
       });
-      setMessage(r.saved === 0 && r.failed === 0 ? 'Up to date' : `+${r.saved} matches${r.failed ? `, ${r.failed} failed` : ''}`);
-      if (r.saved > 0) {
+      const absences = r.availabilityTeams > 0 ? `injuries/bans of ${r.availabilityTeams} teams` : '';
+      setMessage(
+        r.saved === 0 && r.failed === 0
+          ? `Matches up to date${absences ? `, ${absences}` : ''}`
+          : `+${r.saved} matches${r.failed ? `, ${r.failed} failed` : ''}${absences ? `, ${absences}` : ''}`,
+      );
+      if (r.saved > 0 || r.availabilityTeams > 0) {
         setLastSync(new Date().toISOString());
         clearLeagueCache(leagueId);
         router.refresh();

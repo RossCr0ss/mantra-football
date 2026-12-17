@@ -66,7 +66,7 @@ export default function TeamSquadView({
   const [checkingSuspensions, setCheckingSuspensions] = useState(false);
   const [suspensionSummary, setSuspensionSummary] = useState<string | null>(null);
 
-  /** Only the certain cases auto-set Suspended: red/2nd-yellow last match, or the league's official ban list — see suspensionCheck.ts. */
+  /** Only the certain cases auto-set Suspended: red/2nd-yellow last match, the league's official ban list, or Sofascore listing him as suspended for the next match — see suspensionCheck.ts. */
   function applySuspensions(infoByPlayer: Record<number, PlayerSuspensionInfo>) {
     let updated = 0;
     const patches: Promise<unknown>[] = [];
@@ -74,7 +74,7 @@ export default function TeamSquadView({
       const info = infoByPlayer[p.id];
       if (!info || p.lineupStatusSource === 'manual') return p;
 
-      const shouldBeSuspended = info.redCardLastMatch || info.officialBan != null;
+      const shouldBeSuspended = info.redCardLastMatch || info.officialBan != null || info.nextMatchBan != null;
       const isAutoSuspended = p.lineupStatus === 'suspended' && p.lineupStatusSource === 'auto';
       if (shouldBeSuspended === isAutoSuspended) return p;
 

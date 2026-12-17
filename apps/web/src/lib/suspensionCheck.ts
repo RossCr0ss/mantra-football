@@ -3,6 +3,9 @@ import { getMatchCardEventsCached } from '@/lib/fotmobCache';
 import { LEAGUES } from '@/lib/leagues';
 import { getUplSuspensionsCached } from '@/lib/uplCache';
 import { matchUplBans } from '@/lib/upl';
+import { getSofascoreAvailability, getSofascoreMatches, usesSofascore } from '@/lib/sofascoreStore';
+import { cardSummaryFromSofascore, linkSofascoreToSquad, matchAbsences } from '@/lib/sofascoreStats';
+import { describeAbsence } from '@/lib/sofascore';
 
 /** How many days back a red/second-yellow still counts as "their last match" — roughly one round. */
 const RED_CARD_RECENCY_DAYS = 12;
@@ -22,6 +25,11 @@ export interface PlayerSuspensionInfo {
    * league has no official list.
    */
   officialBan?: { matches: number | null };
+  /**
+   * Sofascore lists the player as suspended for his team's next match (red card, yellow-card accumulation, disciplinary
+   * charge). `until` = YYYY-MM-DD it expects him back, null when unknown. Absent = not listed.
+   */
+  nextMatchBan?: { reason: string; until: string | null };
 }
 
 /**
@@ -90,4 +98,69 @@ export async function addOfficialBans(
     out.set(p.id, ban ? { ...entry, officialBan: { matches: ban.matches } } : entry);
   }
   return out;
+}
+
+/**
+ * Overlays Sofascore on the card-based `info` for the given squad (leagues with a Sofascore source):
+ *  - cards of the imported matches (the FotMob match events are unreachable while its www API is blocked): the larger yellow
+ *    count wins, a sending-off in either source counts, the later card date wins — never less than FotMob alone said;
+ *  - `nextMatchBan` for a squad player listed as suspended ahead of his team's next match.
+ * Once the league has absence data every squad player gets an entry, so a ban that has since lapsed is visible as "no longer
+ * suspended" and the auto-set Suspended status can be cleared. No Sofascore data (or a failure): `info` unchanged.
+ */
+export async function addSofascoreSuspensions(
+  leagueId: number,
+  info: Map<number, PlayerSuspensionInfo>,
+  players: { id: number; name: string; teamName: string }[],
+  now: number = Date.now(),
+): Promise<Map<number, PlayerSuspensionInfo>> {
+  if (!usesSofascore(leagueId) || players.length === 0) return info;
+  let cards, absences, hasAbsenceData;
+  try {
+    const [matches, availability] = await Promise.all([getSofascoreMatches(leagueId), getSofascoreAvailability(leagueId)]);
+    cards = matches.length ? cardSummaryFromSofascore(linkSofascoreToSquad(matches, players), now) : new Map();
+    absences = availability ? matchAbsences(availability, players) : new Map();
+    hasAbsenceData = !!availability?.teams.some((t) => t.missing.length > 0);
+  } catch {
+    return info;
+  }
+
+  const out = new Map(info);
+  for (const p of players) {
+    const entry = out.get(p.id);
+    const card = cards.get(p.id);
+    const absence = absences.get(p.id);
+    const suspended = absence && absence.kind === 'suspension' && absence.status === 'missing' ? absence : null;
+    if (!entry && !card && !suspended && !hasAbsenceData) continue;
+
+    const merged: PlayerSuspensionInfo = entry
+      ? { ...entry }
+      : { redCardLastMatch: false, seasonYellowCards: 0, lastCardedMatchDate: null };
+    if (card) {
+      merged.seasonYellowCards = Math.max(merged.seasonYellowCards, card.seasonYellowCards);
+      merged.redCardLastMatch = merged.redCardLastMatch || card.redCardLastMatch;
+      if (card.lastCardedMatchDate && (!merged.lastCardedMatchDate || card.lastCardedMatchDate > merged.lastCardedMatchDate)) {
+        merged.lastCardedMatchDate = card.lastCardedMatchDate;
+      }
+    }
+    if (suspended) merged.nextMatchBan = { reason: describeAbsence(suspended), until: suspended.expectedEnd };
+    out.set(p.id, merged);
+  }
+  return out;
+}
+
+/**
+ * Everything that says a squad player cannot play next: FotMob cards (when reachable) → Sofascore cards and suspensions →
+ * the league's official list. Each layer degrades to "unchanged" on its own failure. One place for the suspensions route and
+ * the My Team page, so they agree.
+ */
+export async function getSquadSuspensionInfo(
+  leagueId: number,
+  players: { id: number; name: string; teamName: string }[],
+  opts?: { forceRefresh?: boolean },
+): Promise<Map<number, PlayerSuspensionInfo>> {
+  let info = await getLeagueSuspensionInfo(leagueId).catch(() => new Map<number, PlayerSuspensionInfo>());
+  info = await addSofascoreSuspensions(leagueId, info, players).catch(() => info);
+  const withCards = info;
+  return addOfficialBans(leagueId, info, players, opts).catch(() => withCards);
 }

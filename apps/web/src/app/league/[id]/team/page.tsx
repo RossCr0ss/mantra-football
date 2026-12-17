@@ -11,7 +11,7 @@ import { getPlayerFormCached } from '@/lib/fotmobCache';
 import { getLeagueForm } from '@/lib/leagueForm';
 import { suggestAvailabilityPct, summarizeRecentForm } from '@/lib/availabilitySuggestion';
 import { getSquadSeasonStats } from '@/lib/squadStats';
-import { getLeagueSuspensionInfo, addOfficialBans, type PlayerSuspensionInfo } from '@/lib/suspensionCheck';
+import { getSquadSuspensionInfo, type PlayerSuspensionInfo } from '@/lib/suspensionCheck';
 import { getDb } from '@/lib/mongodb';
 import { POSITION_SECTIONS } from '@/lib/positionGroups';
 import TeamSquadView from '@/components/TeamSquadView';
@@ -37,7 +37,7 @@ export default async function TeamPage({ params }: Props) {
     mantraPositions: p.mantraPositions ?? [],
   }));
 
-  const injuryMap = await getPlayerInjuriesBatch(players);
+  const injuryMap = await getPlayerInjuriesBatch(players, { leagueId: league.id });
   const injuries: Record<number, PlayerInjuryInfo> = {};
   for (const [idStr, info] of Object.entries(injuryMap)) {
     if (info) injuries[Number(idStr)] = info;
@@ -68,8 +68,7 @@ export default async function TeamPage({ params }: Props) {
   const seasonStatsMap = await getSquadSeasonStats(league.id, players);
   const seasonStats: Record<number, PlayerSeasonStats> = Object.fromEntries(seasonStatsMap);
 
-  const cardInfo = await getLeagueSuspensionInfo(league.id).catch(() => new Map<number, PlayerSuspensionInfo>());
-  const suspensionMap = await addOfficialBans(league.id, cardInfo, players).catch(() => cardInfo);
+  const suspensionMap = await getSquadSuspensionInfo(league.id, players).catch(() => new Map<number, PlayerSuspensionInfo>());
   const initialSuspensions: Record<number, PlayerSuspensionInfo> = {};
   for (const p of players) {
     const info = suspensionMap.get(p.id);

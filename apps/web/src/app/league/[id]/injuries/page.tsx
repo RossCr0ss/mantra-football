@@ -26,7 +26,7 @@ export default async function InjuriesPage({ params }: Props) {
     mantraPositions: p.mantraPositions ?? [],
   }));
 
-  const injuryMap = await getPlayerInjuriesBatch(players);
+  const injuryMap = await getPlayerInjuriesBatch(players, { leagueId: league.id });
   const injuries: Record<number, PlayerInjuryInfo> = {};
   for (const [idStr, info] of Object.entries(injuryMap)) {
     if (info) injuries[Number(idStr)] = info;

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/mongodb', () => ({ getDb: async () => ({ collection: () => ({ findOne: async () => squad }) }) }));
+vi.mock('@/lib/sofascoreStore', () => ({ getSofascoreAvailability: vi.fn(async () => null) }));
 vi.mock('@/lib/injuries', () => ({ getPlayerInjuriesBatch: vi.fn(), getInjuryDataUpdatedAt: vi.fn() }));
 
 import { getPlayerInjuriesBatch, getInjuryDataUpdatedAt } from '@/lib/injuries';
@@ -37,6 +38,6 @@ describe('GET /api/leagues/[id]/injuries', () => {
   it('returns an empty map when there is no saved squad', async () => {
     vi.mocked(getPlayerInjuriesBatch).mockResolvedValue({});
     expect(await (await call('47')).json()).toEqual({ injuries: {}, updatedAt: null });
-    expect(getPlayerInjuriesBatch).toHaveBeenCalledWith([]);
+    expect(getPlayerInjuriesBatch).toHaveBeenCalledWith([], { leagueId: 47 });
   });
 });

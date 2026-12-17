@@ -1,4 +1,7 @@
-import { isFinishedEvent, parseSofascoreMatch, type SofascoreMatch } from '@/lib/sofascore';
+import {
+  isFinishedEvent, parseSofascoreMatch, parseTeamAvailability,
+  type SofascoreMatch, type SofascoreTeamAvailability,
+} from '@/lib/sofascore';
 
 /**
  * Client-side Sofascore sync (runs in the USER'S BROWSER, started by the "Sync Sofascore" button). Sofascore answers
@@ -12,6 +15,8 @@ export const SOFASCORE_API = 'https://www.sofascore.com/api/v1';
 const MAX_ROUNDS = 40;
 /** Pause between Sofascore requests — a polite pace, ~4 requests/second at most. */
 const REQUEST_PAUSE_MS = 250;
+/** At most this many upcoming matches are read for absences (one round of a 20-team league is 10). */
+const MAX_AVAILABILITY_EVENTS = 24;
 
 export interface SyncResult {
   /** Finished matches found in the season. */
@@ -22,6 +27,8 @@ export interface SyncResult {
   saved: number;
   /** Matches whose lineups could not be read (retry later). */
   failed: number;
+  /** Teams whose absences (injuries, suspensions) ahead of their next match were stored. */
+  availabilityTeams: number;
 }
 
 export interface SyncOptions {
@@ -72,6 +79,7 @@ export async function syncSofascore(opts: SyncOptions): Promise<SyncResult> {
 
   // 1) every finished match of the season, round by round
   const pending: unknown[] = [];
+  const upcoming: unknown[] = [];
   let finished = 0;
   for (let round = 1; round <= MAX_ROUNDS; round++) {
     onProgress(`Round ${round}…`);
@@ -86,6 +94,7 @@ export async function syncSofascore(opts: SyncOptions): Promise<SyncResult> {
     const events = data.events ?? [];
     if (events.length === 0) break;
     for (const event of events) {
+      if ((event as { status?: { type?: unknown } }).status?.type === 'notstarted') upcoming.push(event);
       if (!isFinishedEvent(event)) continue;
       finished += 1;
       const id = (event as { id?: unknown }).id;
@@ -95,7 +104,7 @@ export async function syncSofascore(opts: SyncOptions): Promise<SyncResult> {
   }
 
   // 2) lineups of the new ones, stored in small batches so progress survives an interruption
-  const result: SyncResult = { finished, skipped: finished - pending.length, saved: 0, failed: 0 };
+  const result: SyncResult = { finished, skipped: finished - pending.length, saved: 0, failed: 0, availabilityTeams: 0 };
   let batch: SofascoreMatch[] = [];
   const flush = async () => {
     if (batch.length === 0) return;
@@ -114,7 +123,15 @@ export async function syncSofascore(opts: SyncOptions): Promise<SyncResult> {
     onProgress(`Lineups ${i + 1}/${pending.length}…`);
     try {
       const lineups = await sofa(`/event/${event.id}/lineups`);
-      const match = parseSofascoreMatch(leagueId, event, lineups);
+      await sleep(REQUEST_PAUSE_MS);
+      // Cards. A failure here (not a block) stores the match without the field, so the next sync reads it again.
+      let incidents: unknown;
+      try {
+        incidents = await sofa(`/event/${event.id}/incidents`);
+      } catch (err) {
+        if (err instanceof SofascoreBlockedError) throw err;
+      }
+      const match = parseSofascoreMatch(leagueId, event, lineups, incidents);
       if (match) batch.push(match);
       else result.failed += 1;
     } catch (err) {
@@ -125,5 +142,52 @@ export async function syncSofascore(opts: SyncOptions): Promise<SyncResult> {
     await sleep(REQUEST_PAUSE_MS);
   }
   await flush();
+
+  // 3) absences (injuries, suspensions) ahead of each team's NEXT match — always re-read, they change every few days
+  onProgress('Injuries and suspensions…');
+  const teams = await readAvailability(upcoming, sofa, sleep);
+  if (teams.length > 0) {
+    const res = await fetchImpl(`/api/leagues/${leagueId}/sofascore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ availability: { teams } }),
+    });
+    if (!res.ok) throw new Error(`Saving failed (HTTP ${res.status})`);
+    result.availabilityTeams = teams.length;
+  }
   return result;
+}
+
+/**
+ * Reads the lineups of every team's next match and keeps, per team, only what belongs to ITS next match. A failed read
+ * skips that match (the stored snapshot of the other teams is still replaced as a whole only when something was read);
+ * a block is raised so the user sees the reason.
+ */
+async function readAvailability(
+  upcoming: unknown[],
+  sofa: (path: string) => Promise<unknown>,
+  sleep: (ms: number) => Promise<void>,
+): Promise<SofascoreTeamAvailability[]> {
+  type Ev = { id?: number; startTimestamp?: number; homeTeam?: { id?: number }; awayTeam?: { id?: number } };
+  const events = (upcoming as Ev[])
+    .filter((e) => typeof e.id === 'number' && typeof e.startTimestamp === 'number')
+    .sort((a, b) => (a.startTimestamp as number) - (b.startTimestamp as number));
+  const nextOf = new Map<number, number>(); // team id → its next event id
+  for (const e of events) {
+    for (const t of [e.homeTeam?.id, e.awayTeam?.id]) if (typeof t === 'number' && !nextOf.has(t)) nextOf.set(t, e.id as number);
+  }
+  const wanted = events.filter((e) => nextOf.get(e.homeTeam?.id as number) === e.id || nextOf.get(e.awayTeam?.id as number) === e.id)
+    .slice(0, MAX_AVAILABILITY_EVENTS);
+
+  const teams: SofascoreTeamAvailability[] = [];
+  for (const e of wanted) {
+    try {
+      const lineups = await sofa(`/event/${e.id}/lineups`);
+      for (const t of parseTeamAvailability(e, lineups)) if (nextOf.get(t.teamId) === e.id) teams.push(t);
+    } catch (err) {
+      if (err instanceof SofascoreBlockedError) throw err;
+    }
+    await sleep(REQUEST_PAUSE_MS);
+  }
+  return teams;
 }

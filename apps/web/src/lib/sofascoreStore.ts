@@ -1,11 +1,11 @@
 import { getDb } from '@/lib/mongodb';
 import { LEAGUES } from '@/lib/leagues';
-import type { SofascoreMatch } from '@/lib/sofascore';
+import { newerAvailability, type SofascoreAvailability, type SofascoreMatch } from '@/lib/sofascore';
 import {
   linkSofascoreToSquad, sofascoreSeasonStats, mergeSofascoreMatches,
   type LinkedPlayer, type SquadRef, type SofascoreSeasonStats,
 } from '@/lib/sofascoreStats';
-import { getBundledSofascoreMatches } from '@/lib/sofascoreSnapshot';
+import { getBundledSofascoreAvailability, getBundledSofascoreMatches } from '@/lib/sofascoreSnapshot';
 
 /**
  * Reads the Sofascore matches: collection `sofascore_matches` (written by the sync button / `scripts/sofascore/import.ts`)
@@ -14,10 +14,14 @@ import { getBundledSofascoreMatches } from '@/lib/sofascoreSnapshot';
  * or when nothing was imported, so callers fall back to FotMob unchanged.
  */
 export const SOFASCORE_COLLECTION = 'sofascore_matches';
+export const SOFASCORE_AVAILABILITY_COLLECTION = 'sofascore_availability';
 
 export interface SofascoreImportStatus {
   matchCount: number;
-  /** Event ids already stored for the newest season — the sync button skips them. */
+  /**
+   * Event ids already stored COMPLETE for the newest season — the sync button skips them. A match imported before cards
+   * were read (no `cards` field) is left out, so the next sync reads it again.
+   */
   eventIds: number[];
   lastImportedAt: string | null;
 }
@@ -27,7 +31,7 @@ export async function getSofascoreImportStatus(leagueId: number): Promise<Sofasc
   const fromDb = await getDbMatches(leagueId).catch(() => []);
   const all = mergeSofascoreMatches(fromDb, getBundledSofascoreMatches(leagueId));
   const last = fromDb.reduce<number>((t, d) => Math.max(t, d.importedAt ? new Date(d.importedAt).getTime() : 0), 0);
-  return { matchCount: all.length, eventIds: all.map((m) => m.eventId), lastImportedAt: last ? new Date(last).toISOString() : null };
+  return { matchCount: all.length, eventIds: all.filter((m) => Array.isArray(m.cards)).map((m) => m.eventId), lastImportedAt: last ? new Date(last).toISOString() : null };
 }
 
 /** Upserts matches by { leagueId, eventId } (re-importing refreshes them). Returns how many were written. */
@@ -100,4 +104,24 @@ export async function getSofascoreFreshness(leagueId: number): Promise<Sofascore
   } catch {
     return { matches: 0, latestMatchAt: null };
   }
+}
+
+/**
+ * Replaces the stored absences of the league with this read (each sync takes a whole new snapshot). Returns the number of
+ * teams stored; an empty read is never stored, so a failed sync cannot wipe the last good one.
+ */
+export async function saveSofascoreAvailability(availability: SofascoreAvailability): Promise<number> {
+  if (availability.teams.length === 0) return 0;
+  const col = (await getDb()).collection(SOFASCORE_AVAILABILITY_COLLECTION);
+  await col.replaceOne({ leagueId: availability.leagueId }, availability, { upsert: true });
+  return availability.teams.length;
+}
+
+/** The newest absences snapshot of the league — database or bundled file — or null. Never throws. */
+export async function getSofascoreAvailability(leagueId: number): Promise<SofascoreAvailability | null> {
+  if (!usesSofascore(leagueId)) return null;
+  const fromDb = await (await getDb()).collection<SofascoreAvailability>(SOFASCORE_AVAILABILITY_COLLECTION)
+    .findOne({ leagueId }, { projection: { _id: 0 } })
+    .catch(() => null);
+  return newerAvailability(fromDb, getBundledSofascoreAvailability(leagueId));
 }
