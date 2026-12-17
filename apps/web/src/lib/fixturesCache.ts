@@ -1,9 +1,9 @@
 import { fetchLeagueData } from './fotmob';
-import { fetchEspnLeagueData } from './espn';
+import { fetchEspnLeagueData, fetchEspnOdds } from './espn';
 import { LEAGUES } from './leagues';
 import { getDb } from './mongodb';
 import { CACHE_TTL, withCache, getCachedAt } from './mongoCache';
-import type { LeagueMatch, TeamFixture } from './fotmob';
+import type { FixtureOdds, LeagueMatch, TeamFixture } from './fotmob';
 
 /** Collection for league schedule + table positions (shape differs from the old `fixtures_cache`). */
 const FIXTURES_COLLECTION = 'fixtures_league';
@@ -149,4 +149,19 @@ function positionsToRecord(map: Map<number, number>): Record<string, number> {
 function positionsFromRecord(obj: Record<string, number> | null | undefined): Map<number, number> {
   if (!obj) return new Map();
   return new Map(Object.entries(obj).map(([k, v]) => [Number(k), v]));
+}
+
+/**
+ * 1X2 odds of a match of an ESPN-sourced schedule (its ids are ESPN event ids, which FotMob's odds endpoint does not
+ * know). Same contract as `getMatchOddsCached`: ESPN failing throws inside the fetcher, so nothing is stored and the
+ * answer for this request is null; `null` from ESPN itself ("no odds yet") is a real answer and is cached for the TTL.
+ */
+export function getEspnOddsCached(slug: string, matchId: string): Promise<FixtureOdds | null> {
+  return withCache(
+    'espn_odds',
+    { matchId },
+    CACHE_TTL.ODDS,
+    () => fetchEspnOdds(slug, matchId),
+    { nullIsValid: true },
+  ).catch(() => null);
 }

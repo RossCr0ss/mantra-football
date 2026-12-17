@@ -276,7 +276,7 @@ export default function FixturesPage() {
 
       // Fetch each match's odds individually so cards update as they arrive
       uniqueMatchIds.forEach((id) => {
-        fetchMatchOddsClient(id).then((odds) => {
+        fetchMatchOddsClient(id, leagueId).then((odds) => {
           setOddsMap((prev) => ({ ...prev, [id]: odds ?? null }));
         });
       });

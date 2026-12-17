@@ -39,7 +39,7 @@ Import from `@/lib/fotmob` in server code (barrel re-exports everything). Files:
 | `fetchLeagueRatingStats` / `fetchLeagueStatsList` / `fetchLeagueAllPlayerStats` | CDN stats (`data.fotmob.com`); exact keys in `CDN_STAT_CONFIG` — wrong key = 403 |
 | `fetchLeagueSeasonId` / `fetchLeaguePreviousSeasonId` | Season ids |
 | `fetchLeagueData(leagueId)` | One call → `{ tablePositions, matches, currentRound }` (all fixtures) |
-| `fetchMatchOdds` (server) / `fetchMatchOddsClient` (→ `/api/matches/[id]/odds`) | 1×2 odds; needs `FOTMOB_CCODE3` + `FOTMOB_BETTING_PROVIDER` |
+| `fetchMatchOdds` (server) / `fetchMatchOddsClient(id, leagueId)` (→ `/api/matches/[id]/odds`) | 1×2 odds; needs `FOTMOB_CCODE3` + `FOTMOB_BETTING_PROVIDER`. FotMob ids only; ESPN-schedule ids use `espn.ts` `fetchEspnOdds` via `getEspnOddsCached` |
 | `fetchLeagueSeasonData(leagueId, season?)`, `fetchMatchXg(matchId)` | Season matches + season labels (any season) / team xG of a finished match — feed `teamRatings.ts` |
 | `fetchPlayerRecentMatches`, `fetchMatchCardEvents` | Form + card events (used by form route, suspension check) |
 | `fetchPlayerCurrentTeam`, `searchFotMobPlayer`, `fetchPlayerPrimaryPosition` | Player lookup helpers |

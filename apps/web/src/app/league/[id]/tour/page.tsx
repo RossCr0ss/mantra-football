@@ -128,7 +128,7 @@ export default function TourPage() {
         setLoadingOdds(true);
         Promise.all(
           uniqueMatchIds.map((id) =>
-            fetch(`/api/matches/${id}/odds`)
+            fetch(`/api/matches/${id}/odds?leagueId=${leagueId}`)
               .then((r) => r.json())
               .then((d) => [id, (d.odds as FixtureOdds | null)] as const)
               .catch(() => [id, null] as const),

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildEspnLeagueData, buildTeamIdMap, clubNameScore, deriveRounds, fetchEspnLeagueData,
+  americanToDecimal, buildEspnLeagueData, buildTeamIdMap, clubNameScore, deriveRounds, fetchEspnLeagueData, fetchEspnOdds,
+  isEspnEventId, parseEspnOdds,
   parseEspnEvents, parseEspnStandings, parseEspnTeams, type EspnMatch, type EspnTeam,
 } from './espn';
 import { buildTeamFixtures } from './fixturesCache';
@@ -166,5 +167,54 @@ describe('fetchEspnLeagueData', () => {
   it('throws when ESPN has no teams (a league it does not cover)', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
     await expect(fetchEspnLeagueData('ukr.1', [])).rejects.toThrow(/ESPN/);
+  });
+});
+
+describe('ESPN odds', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // trimmed from summary?event=401879203 (Newcastle at Brentford), Dec 2026
+  const summary = { pickcenter: [{
+    provider: { name: 'DraftKings' },
+    homeTeamOdds: { moneyLine: -105 }, awayTeamOdds: { moneyLine: 260 }, drawOdds: { moneyLine: 285.0 },
+  }] };
+
+  it('tells ESPN event ids from FotMob match ids', () => {
+    expect(isEspnEventId('401879203')).toBe(true);
+    expect(isEspnEventId('5795363')).toBe(false);
+    expect(isEspnEventId('')).toBe(false);
+    expect(isEspnEventId('abc')).toBe(false);
+  });
+
+  it('converts American moneylines to decimal odds', () => {
+    expect(americanToDecimal(260)).toBe(3.6);
+    expect(americanToDecimal(-105)).toBe(1.95);
+    expect(americanToDecimal(285.0)).toBe(3.85);
+    expect(americanToDecimal('+150')).toBe(2.5);
+    expect(americanToDecimal(-500)).toBe(1.2);
+    expect(americanToDecimal(0)).toBeNull();
+    expect(americanToDecimal(undefined)).toBeNull();
+    expect(americanToDecimal('EVEN')).toBeNull();
+  });
+
+  it('reads 1X2 from pickcenter', () => {
+    expect(parseEspnOdds(summary)).toEqual({ home: 1.95, draw: 3.85, away: 3.6 });
+  });
+
+  it('skips a provider with no moneylines, keeps partial odds, and is null without any', () => {
+    expect(parseEspnOdds({ pickcenter: [{ overUnder: 2.5 }, { homeTeamOdds: { moneyLine: 120 } }] })).toEqual({ home: 2.2, draw: null, away: null });
+    expect(parseEspnOdds({ pickcenter: [{ overUnder: 2.5 }] })).toBeNull();
+    expect(parseEspnOdds({})).toBeNull();
+    expect(parseEspnOdds(null)).toBeNull();
+  });
+
+  it('fetches the event summary of the league, and throws when ESPN cannot be read', async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify(summary), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await fetchEspnOdds('eng.1', '401879203')).toEqual({ home: 1.95, draw: 3.85, away: 3.6 });
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/soccer/eng.1/summary?event=401879203');
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
+    await expect(fetchEspnOdds('eng.1', '1')).rejects.toThrow(/ESPN 500/);
   });
 });

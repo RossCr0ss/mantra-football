@@ -58,13 +58,13 @@ export async function fetchMatchOdds(matchId: string): Promise<FixtureOdds | nul
  * Client-side version of fetchMatchOdds — same endpoint, uses NEXT_PUBLIC_ env vars.
  * Falls back to the same defaults as the server-side version.
  */
-export async function fetchMatchOddsClient(matchId: string): Promise<FixtureOdds | null> {
+export async function fetchMatchOddsClient(matchId: string, leagueId?: number): Promise<FixtureOdds | null> {
   if (!matchId) return null;
   const ccode3 = (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_FOTMOB_CCODE3) ?? 'UKR';
   const provider = (typeof process !== 'undefined' && process.env.NEXT_PUBLIC_FOTMOB_BETTING_PROVIDER) ?? '22Bet_Ukraine';
   try {
     const res = await fetch(
-      `/api/matches/${matchId}/odds?ccode3=${ccode3}&bettingProvider=${provider}`,
+      `/api/matches/${matchId}/odds?ccode3=${ccode3}&bettingProvider=${provider}${leagueId ? `&leagueId=${leagueId}` : ''}`,
     );
     if (!res.ok) return null;
     const data = await res.json() as { odds: FixtureOdds | null };
@@ -74,17 +74,31 @@ export async function fetchMatchOddsClient(matchId: string): Promise<FixtureOdds
   }
 }
 
+type OddsSelection = { name?: string; oddsDecimal?: string };
+
+/**
+ * FotMob has served 1X2 odds in two shapes; both are read:
+ *   - `odds.matchfactMarkets[0].selections`  (the original, until ~Dec 2026)
+ *   - `odds.resolvedOddsMarket.selections`    (current; names "1" / "X" / "2")
+ * A body that carries an `odds` object in neither shape throws instead of answering "no odds": the cache stores `null` as
+ * a real answer, so an unrecognised (changed) format must not be mistaken for "the match has no odds".
+ */
 function parseMatchOdds(data: Record<string, unknown>): FixtureOdds | null {
-  // Structure: { odds: { matchfactMarkets: [{ selections: [{name:"1"|"x"|"2", oddsDecimal:"1.85"}] }] } }
-  const odds = data?.odds as Record<string, unknown> | null;
-  const markets = odds?.matchfactMarkets as { selections?: { name?: string; oddsDecimal?: string }[] }[] | null;
-  const selections = Array.isArray(markets) ? (markets[0]?.selections ?? []) : [];
+  const odds = data?.odds as Record<string, unknown> | null | undefined;
+  if (!odds || typeof odds !== 'object' || Object.keys(odds).length === 0) return null;
+
+  const legacy = odds.matchfactMarkets as { selections?: OddsSelection[] }[] | null | undefined;
+  const resolved = odds.resolvedOddsMarket as { selections?: OddsSelection[] } | null | undefined;
+  const selections: OddsSelection[] | undefined = Array.isArray(legacy) ? legacy[0]?.selections : resolved?.selections;
+  if (!Array.isArray(legacy) && !Array.isArray(resolved?.selections)) {
+    throw new Error(`FotMob matchOdds: unrecognised odds format (keys: ${Object.keys(odds).join(', ')})`);
+  }
 
   let home: number | null = null;
   let draw: number | null = null;
   let away: number | null = null;
 
-  for (const s of selections) {
+  for (const s of selections ?? []) {
     const n = s.name?.toLowerCase() ?? '';
     const v = s.oddsDecimal ? parseFloat(s.oddsDecimal) : NaN;
     if (isNaN(v)) continue;

@@ -1,5 +1,5 @@
 import { clubSimilarity, normalizeName } from '@/lib/nameMatch';
-import type { LeagueMatch } from '@/lib/fotmob';
+import type { LeagueMatch, FixtureOdds } from '@/lib/fotmob';
 
 /**
  * League schedule from ESPN's public site API (no key) — the fallback when FotMob's `www` API is blocked for the app
@@ -9,6 +9,7 @@ import type { LeagueMatch } from '@/lib/fotmob';
  *   GET /apis/site/v2/sports/soccer/{slug}/teams/{id}/schedule            → this season's PLAYED matches of one team
  *   GET /apis/site/v2/sports/soccer/{slug}/teams/{id}/schedule?fixture=true → this season's UPCOMING matches of one team
  *   GET /apis/v2/sports/soccer/{slug}/standings                           → table (rank per team)
+ *   GET /apis/site/v2/sports/soccer/{slug}/summary?event={id}             → `pickcenter` = DraftKings 1X2 moneylines
  *
  * Quirks: team ids are ESPN's own (matched to FotMob's by name, see `buildTeamIdMap`); there is no round number (derived
  * in `deriveRounds`); date ranges on the scoreboard endpoint answer 400, hence the per-team schedules; leagues ESPN does
@@ -245,4 +246,43 @@ export async function fetchEspnLeagueData(slug: string, directory: { id: number;
 
   const standings = standingsRaw ? parseEspnStandings(standingsRaw) : new Map<string, number>();
   return buildEspnLeagueData(teams, matches, standings, buildTeamIdMap(teams, directory));
+}
+
+
+// ─── Match odds ───────────────────────────────────────────────────────────────
+
+/**
+ * Whether a match id is an ESPN event id (9+ digits, e.g. 401879203) rather than a FotMob one (7 digits so far, e.g.
+ * 5795363). A schedule that came from ESPN carries ESPN ids, which FotMob's odds endpoint answers with HTTP 500.
+ */
+export function isEspnEventId(matchId: string): boolean {
+  return /^\d{9,}$/.test(matchId);
+}
+
+/** American moneyline (+260 / -105) → decimal odds (3.6 / 1.95), 2 decimals; null for a missing / zero / non-numeric line. */
+export function americanToDecimal(line: unknown): number | null {
+  const n = typeof line === 'string' ? parseFloat(line) : typeof line === 'number' ? line : NaN;
+  if (!Number.isFinite(n) || n === 0) return null;
+  const decimal = n > 0 ? 1 + n / 100 : 1 + 100 / -n;
+  return Math.round(decimal * 100) / 100;
+}
+
+/**
+ * 1X2 odds from an ESPN event summary: the first `pickcenter` provider (DraftKings) with at least one moneyline.
+ * Null when ESPN has no odds for the match yet (they open about a week before the kick-off) — a real "nothing".
+ */
+export function parseEspnOdds(summary: unknown): FixtureOdds | null {
+  for (const entry of arr(rec(summary)?.pickcenter)) {
+    const e = rec(entry);
+    const home = americanToDecimal(rec(e?.homeTeamOdds)?.moneyLine);
+    const draw = americanToDecimal(rec(e?.drawOdds)?.moneyLine);
+    const away = americanToDecimal(rec(e?.awayTeamOdds)?.moneyLine);
+    if (home !== null || draw !== null || away !== null) return { home, draw, away };
+  }
+  return null;
+}
+
+/** Odds of one ESPN event. Throws when ESPN cannot be read (the cache must not store a failure as "no odds"). */
+export async function fetchEspnOdds(slug: string, eventId: string): Promise<FixtureOdds | null> {
+  return parseEspnOdds(await espnGet(`${SITE_API}/${slug}/summary?event=${encodeURIComponent(eventId)}`));
 }

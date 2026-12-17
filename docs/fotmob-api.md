@@ -176,20 +176,21 @@ Default values (set via env vars):
 - `FOTMOB_CCODE3=UKR`
 - `FOTMOB_BETTING_PROVIDER=22Bet_Ukraine`
 
-**Odds structure:**
+**Odds structure.** The shape changed in Dec 2026 (the old one made every parse return `null`, so the Tour page showed "no bookmaker odds" for
+every match while the endpoint answered 200); `parseMatchOdds` reads both:
 ```json
-{
-  "odds": {
-    "matchfactMarkets": [{
-      "selections": [
-        { "name": "1", "oddsDecimal": "1.85" },
-        { "name": "x", "oddsDecimal": "3.60" },
-        { "name": "2", "oddsDecimal": "4.50" }
-      ]
-    }]
-  }
-}
+{ "odds": { "resolvedOddsMarket": { "selections": [
+    { "name": "1", "team": "H", "oddsDecimal": "2.70" },
+    { "name": "X", "team": "D", "oddsDecimal": "3.50" },
+    { "name": "2", "team": "A", "oddsDecimal": "2.55" } ] } } }
+
+{ "odds": { "matchfactMarkets": [{ "selections": [ { "name": "1", "oddsDecimal": "1.85" }, … ] }] } }   // older shape
 ```
+An `odds` object in neither shape makes the parser **throw** ("unrecognised odds format") — a changed format must not look like "no odds" (the cache
+stores `null` as a real answer). The provider param is ignored in practice: `22Bet_Ukraine` is answered with `Bet365_default`.
+
+**FotMob match ids only.** An ESPN event id (the schedule fell back to ESPN, `docs/espn.md`) makes this endpoint answer HTTP 500 — those matches get
+their odds from ESPN instead.
 
 `name: "1"` = home win, `"x"` = draw, `"2"` = away win. `oddsDecimal` is a **string** — parse with `parseFloat()`.
 

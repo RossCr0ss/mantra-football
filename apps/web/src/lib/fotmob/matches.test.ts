@@ -15,6 +15,23 @@ describe('fetchMatchOdds', () => {
     expect(await fetchMatchOdds('123')).toEqual({ home: 1.85, draw: 3.4, away: 4.2 });
   });
 
+  it('parses the current shape, odds.resolvedOddsMarket.selections (real response, Dec 2026)', async () => {
+    respond({
+      persistentKey: 'Bet365_default',
+      odds: { resolvedOddsMarket: { selections: [
+        { oddsDecimal: '2.70', name: '1', team: 'H' }, { oddsDecimal: '3.50', name: 'X', team: 'D' }, { oddsDecimal: '2.55', name: '2', team: 'A' },
+      ], resolvedWinnerIndex: 2 } },
+    });
+    expect(await fetchMatchOdds('4506500')).toEqual({ home: 2.7, draw: 3.5, away: 2.55 });
+  });
+
+  it('throws on an odds object in a format it does not know, instead of answering "no odds"', async () => {
+    respond({ odds: { somethingNew: { selections: [] } } });
+    await expect(fetchMatchOdds('1')).rejects.toThrow(/unrecognised odds format/);
+    respond({ odds: {} });
+    expect(await fetchMatchOdds('1')).toBeNull();
+  });
+
   it('uses the geo params from env (defaults to Ukraine)', async () => {
     respond(market([{ name: '1', oddsDecimal: '2' }]));
     await fetchMatchOdds('1');

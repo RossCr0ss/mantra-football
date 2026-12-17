@@ -26,8 +26,16 @@ are skipped (they return with a new date).
   come from the squad itself.
 - **Round.** ESPN has none. A match gets *the larger number of earlier matches of its two teams + 1* (`deriveRounds`) — exactly "matches played so
   far + 1", which `estimateStartProb` needs. `currentRound` = round of the earliest unplayed match.
-- **Match ids.** ESPN event ids, so the FotMob odds route finds no odds for them → the own match model (`fix.strength`) / table difficulty is used.
-  (ESPN scoreboard events carry DraftKings odds; not used — unverified.)
+- **Match ids.** ESPN event ids (9+ digits; FotMob's are 7), which FotMob's odds endpoint answers with HTTP 500. Odds for them come from ESPN itself
+  (below). Without odds the own match model (`fix.strength`) / table difficulty is used.
+
+## Odds
+`GET …/soccer/{slug}/summary?event={id}` → `pickcenter[]` (DraftKings): `homeTeamOdds.moneyLine`, `drawOdds.moneyLine`, `awayTeamOdds.moneyLine` as
+**American** lines (`-105`, `+260`) → `americanToDecimal` (`+n` → 1+n/100, `-n` → 1+100/n) gives the `{home, draw, away}` the Tour page uses (verified against
+real matches of all four leagues, Dec 2026). Lines open about a week before kick-off: before that `pickcenter` is missing → `null` ("no odds yet",
+cached for the odds TTL, so it appears on its own). `/api/matches/[id]/odds?leagueId=` picks the source: `espnSlug` of the league + an ESPN-shaped id
+(`isEspnEventId`) → `getEspnOddsCached` (collection `espn_odds`), anything else → FotMob. ESPN failing throws inside the fetcher, so nothing is stored.
+Ukraine has no ESPN, so it keeps FotMob ids and FotMob odds.
 
 ## Caveats
 Unofficial and undocumented: the format or access can change like FotMob's did. The Tour page's data-freshness banner (`lib/dataFreshness.ts`) shows

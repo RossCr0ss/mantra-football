@@ -78,6 +78,7 @@ All expensive FotMob calls used in API routes go through this module. It wraps `
 | `getLeagueRatingStatsCached(leagueId, seasonId)` | `fotmob_ratings` | `{ leagueId, seasonId }` | RATINGS |
 | `getLeagueSeasonIdCached(leagueId)` | `fotmob_season` | `{ leagueId }` | SEASON |
 | `getMatchOddsCached(matchId)` | `fotmob_odds` | `{ matchId }` | ODDS |
+| `getEspnOddsCached(slug, matchId)` (`fixturesCache.ts`) | `espn_odds` | `{ matchId }` | ODDS |
 | `getLeagueAllPlayerStatsCached(leagueId, seasonId)` | `fotmob_all_stats` | `{ leagueId, seasonId }` | RATINGS |
 | `getPlayerFormCached(playerId)` | `fotmob_form` | `{ playerId }` | INJURIES |
 | `getPlayerRichStatsCached(playerId)` | `fotmob_rich_stats` | `{ playerId }` | PLAYERS |
