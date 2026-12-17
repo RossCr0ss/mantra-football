@@ -61,8 +61,33 @@ interface CacheDoc<T> {
  */
 export const MIN_FORCE_REFRESH_MS = 30_000;
 
+/**
+ * After a failed refresh (the fetcher threw, or answered with nothing while a good doc exists) the same key is not fetched
+ * again for this long — unless the user forces a refresh. Without it every request past `freshMs` hits an upstream that is
+ * known to be failing (FotMob's www API answers 403): extra latency and extra load, for nothing.
+ */
+export const RETRY_AFTER_FAILURE_MS = 5 * 60_000;
+
 /** Deduplicates in-progress background refreshes so only one runs per key. */
 const backgroundRefreshes = new Map<string, Promise<void>>();
+
+type Failure = { at: number; outcome: { kind: 'error'; error: unknown } | { kind: 'nothing'; data: unknown } };
+/** Per process (a serverless instance has its own): losing it only costs one extra attempt. */
+const failures = new Map<string, Failure>();
+
+function noteFailure(key: string, outcome: Failure['outcome']): void {
+  const now = Date.now();
+  if (failures.size > 1_000) {
+    failures.forEach((f, k) => { if (now - f.at >= RETRY_AFTER_FAILURE_MS) failures.delete(k); });
+  }
+  failures.set(key, { at: now, outcome });
+}
+
+/** Tests only. */
+export function resetFailureThrottle(): void {
+  failures.clear();
+  backgroundRefreshes.clear();
+}
 
 function docKey(collection: string, filter: Record<string, unknown>): string {
   return `${collection}:${JSON.stringify(filter, Object.keys(filter).sort())}`;
@@ -90,9 +115,16 @@ export async function withCache<T>(
 ): Promise<T> {
   const db = await getDb();
   const col = db.collection<CacheDoc<T>>(collection);
+  const key = docKey(collection, filter);
 
   const isEmptyArr = (d: CacheDoc<T> | null) =>
     Array.isArray(d?.data) && (d!.data as unknown[]).length === 0;
+  /** The recent failed attempt that currently blocks another one; a forced refresh is never blocked. */
+  const blockedBy = (): Failure | null => {
+    if (forceRefresh) return null;
+    const f = failures.get(key);
+    return f && Date.now() - f.at < RETRY_AFTER_FAILURE_MS ? f : null;
+  };
 
   const cached = await col.findOne(filter as Parameters<typeof col.findOne>[0]);
 
@@ -107,18 +139,19 @@ export async function withCache<T>(
 
     if (!forceRefresh && ageMs < ttl.staleMs) {
       // Stale-while-revalidate: respond instantly, refresh silently in background
-      const key = docKey(collection, filter);
-      if (!backgroundRefreshes.has(key)) {
+      if (!backgroundRefreshes.has(key) && !blockedBy()) {
         const p: Promise<void> = fetcher()
-          .then((data) =>
+          .then((data) => {
             // An empty answer (FotMob failing softly, e.g. HTTP 401 → [] / null) must not replace good cached data.
-            isNothing(data, nullIsValid) ? undefined : col.updateOne(
+            if (isNothing(data, nullIsValid)) { noteFailure(key, { kind: 'nothing', data }); return undefined; }
+            failures.delete(key);
+            return col.updateOne(
               filter as Parameters<typeof col.updateOne>[0],
               { $set: { ...filter, data, cachedAt: new Date() } },
               { upsert: true },
-            ).then(() => undefined),
-          )
-          .catch(() => undefined)
+            ).then(() => undefined);
+          })
+          .catch((error) => { noteFailure(key, { kind: 'error', error }); })
           .finally(() => backgroundRefreshes.delete(key));
         backgroundRefreshes.set(key, p);
       }
@@ -126,11 +159,19 @@ export async function withCache<T>(
     }
   }
 
-  // Cache is too stale, missing, or force-refresh requested — fetch synchronously.
+  // Cache is too stale, missing, or force-refresh requested — fetch synchronously (unless it just failed).
+  const blocked = blockedBy();
+  if (blocked) {
+    if (cached && !isEmptyArr(cached)) return cached.data;
+    if (blocked.outcome.kind === 'error') throw blocked.outcome.error;
+    return blocked.outcome.data as T;
+  }
+
   let data: T;
   try {
     data = await fetcher();
   } catch (err) {
+    noteFailure(key, { kind: 'error', error: err });
     // Graceful degradation: serve stale if FotMob is temporarily unreachable.
     const cached = await col.findOne(filter as Parameters<typeof col.findOne>[0]);
     if (cached && !isEmptyArr(cached)) return cached.data;
@@ -140,7 +181,12 @@ export async function withCache<T>(
   // Many fetchers swallow upstream failures and return [] / null instead of throwing. Never let that replace a good
   // cached doc (it would erase the only copy — e.g. the current season id — while the upstream is blocking us):
   // serve the old one. `nullIsValid` is for caches where null is a real answer (e.g. "no odds for this match").
-  if (isNothing(data, nullIsValid) && cached && cached.data != null && !isEmptyArr(cached)) return cached.data;
+  if (isNothing(data, nullIsValid)) {
+    noteFailure(key, { kind: 'nothing', data });
+    if (cached && cached.data != null && !isEmptyArr(cached)) return cached.data;
+  } else {
+    failures.delete(key);
+  }
 
   await col.updateOne(
     filter as Parameters<typeof col.updateOne>[0],

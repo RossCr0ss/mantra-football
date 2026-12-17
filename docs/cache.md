@@ -28,6 +28,8 @@ MongoDB is already running for squad persistence. Adding Redis would increase in
 
 **TTL values are defined only in `CACHE_TTL` in `apps/web/src/lib/mongoCache.ts` — read the code, they are not repeated here** (keys: `TEAMS`, `PLAYERS`, `RATINGS`, `ODDS`, `SEASON`, `FIXTURES`, `INJURIES`, `MANTRA_POSITIONS`, `PLAYER_TEAM`, `MATCH_CARDS`, `UPL_SUSPENSIONS`). Utilities: `deleteCache`, `getCachedAt` (for "last updated" UI).
 
+**Retry gap after a failure (`RETRY_AFTER_FAILURE_MS`, 5 min).** When a refresh fails — the fetcher throws, or answers with nothing while a good doc exists — that key is not fetched again for 5 minutes: requests keep getting the stale doc (or the same error when nothing is cached) instead of hitting an upstream that is known to be failing (FotMob `www` answers 403). A success clears it; `forceRefresh` (the UI Refresh button) is never blocked. The memory is per process (a serverless instance has its own) and not stored, so losing it costs one extra attempt.
+
 > Caveat: the background refresh is a fire-and-forget promise; on serverless hosts (Vercel) it may be cut off after the response. Self-hosted/Docker is fine.
 
 ---
