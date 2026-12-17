@@ -137,15 +137,4 @@ export function formFromSofascore(linked: LinkedPlayer, leagueId: number, withRa
   });
 }
 
-/**
- * Union of two match lists by `eventId` (`primary` wins on a clash), restricted to the newest season present —
- * the database copy beats the bundled snapshot, and an old season never mixes into the current one.
- */
-export function mergeSofascoreMatches(primary: SofascoreMatch[], fallback: SofascoreMatch[]): SofascoreMatch[] {
-  const byId = new Map<number, SofascoreMatch>();
-  for (const m of fallback) byId.set(m.eventId, m);
-  for (const m of primary) byId.set(m.eventId, m);
-  const all = Array.from(byId.values());
-  const newest = all.reduce((max, m) => Math.max(max, m.seasonId), 0);
-  return all.filter((m) => m.seasonId === newest);
-}
+export { mergeSofascoreMatches } from '@/lib/sofascore';

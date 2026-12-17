@@ -34,7 +34,11 @@ export async function getSquadSeasonStats(
   }
 
   const teamStatMaps = await Promise.all(
-    Array.from(byTeam.entries()).map(([teamId, teamName]) => getTeamPlayerStatsCached(teamId, teamName, opts)),
+    // A team whose stats cannot be read (www endpoint blocked, nothing cached) must not take the whole squad down:
+    // the other sources below still fill the entries.
+    Array.from(byTeam.entries()).map(([teamId, teamName]) =>
+      getTeamPlayerStatsCached(teamId, teamName, opts).catch(() => new Map<number, PlayerSeasonStats>()),
+    ),
   );
 
   const allStats = new Map<number, PlayerSeasonStats>();
@@ -42,19 +46,19 @@ export async function getSquadSeasonStats(
     map.forEach((stats, id) => allStats.set(id, stats));
   }
 
+  // A squad player without team stats still gets an entry, so data from any later source (CDN lists, Sofascore) shows up
+  // instead of being dropped: the www team endpoint can be unavailable (FotMob answers 401/403) while other sources work.
+  const squadIds = new Set(players.map((p) => p.id));
+  const ensureEntry = (id: number): PlayerSeasonStats | undefined => {
+    if (!allStats.has(id) && squadIds.has(id)) {
+      allStats.set(id, { playerId: id, rating: null, goals: 0, assists: 0, yellowCards: 0, redCards: 0 } as PlayerSeasonStats);
+    }
+    return allStats.get(id);
+  };
+
   const seasonId = await getLeagueSeasonIdCached(leagueId, opts);
   if (seasonId) {
     const rankMap = await getLeagueRatingStatsCached(leagueId, seasonId, opts);
-    // The www team endpoint can be unavailable (FotMob answers 401) while the CDN keeps working: a squad player without
-    // team stats still gets an entry here, so CDN data (rating, minutes, goals…) shows up instead of nothing.
-    const squadIds = new Set(players.map((p) => p.id));
-    const ensureEntry = (id: number): PlayerSeasonStats | undefined => {
-      if (!allStats.has(id) && squadIds.has(id)) {
-        allStats.set(id, { playerId: id, rating: null, goals: 0, assists: 0, yellowCards: 0, redCards: 0 } as PlayerSeasonStats);
-      }
-      return allStats.get(id);
-    };
-
     rankMap.forEach((rank, id) => {
       const s = ensureEntry(id);
       if (s) {
@@ -77,10 +81,12 @@ export async function getSquadSeasonStats(
   }
 
   // Leagues FotMob has no ratings for (Ukraine): Sofascore's season rating replaces it (imported snapshot, see sofascoreStore.ts).
+  // For Ukraine only goals.json is reachable on the CDN, so most players (defenders, keepers, non-scorers) have no FotMob
+  // entry at all — they must get one here, or their Sofascore rating is thrown away.
   if (usesSofascoreRatings(leagueId)) {
     const sofa = await getSofascoreSeasonStats(leagueId, players);
     sofa.forEach((s, id) => {
-      const existing = allStats.get(id);
+      const existing = ensureEntry(id);
       if (!existing) return;
       existing.rating = s.rating;
       if (!existing.matchesPlayed) existing.matchesPlayed = s.matchesPlayed;

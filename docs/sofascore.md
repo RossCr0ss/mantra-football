@@ -29,6 +29,7 @@ around it). So production reads a **snapshot committed to the repo**: `apps/web/
 empty database and local dev picks up fresh syncs immediately.
 
 Update loop after matchdays: **click Sync Sofascore on localhost (once per league) → `node scripts/sofascore/export.ts` (all leagues; `--league 47` for one) → commit the JSON → deploy.**
+The export **never shrinks a snapshot**: it writes the union of the database and the file already on disk (database wins per `eventId`, newest season only — `mergeSofascoreMatches`), and a league with nothing in the database keeps its file untouched. This matters because the sync button skips every match the status endpoint lists, and that list includes the bundled snapshot — so a database that was only synced incrementally holds just the newest matches. (Before this rule an export from such a database overwrote the committed files with the incremental subset, or with empty ones.)
 Unused substitutes are left out of the files. (~550 KB for 14 UPL rounds; a full 380-match league ≈ 2 MB. The bundled data is public match statistics; keep the repo private if Sofascore's terms matter to you.)
 Alternative that writes to the production database instead: `TARGET_MONGODB_URI=<uri> node scripts/sofascore/copy.ts` (`--dry-run` counts).
 
@@ -51,7 +52,7 @@ Endpoint facts (from a real HAR, fixture `lib/__fixtures__/sofascore-event-16413
 ## How the app uses it (`lib/sofascoreStore.ts`, `lib/sofascoreStats.ts`, `lib/leagueForm.ts`)
 - **Linking** Sofascore players → squad players (FotMob ids): club by name similarity (`clubSimilarity` ≥ 0.8), then the player by name token
   coverage ≥ 0.85, else a unique shared surname (≥ 0.9) when no squad teammate shares it. Ambiguous → not linked (no data beats wrong data).
-- **Season rating** (`getSquadSeasonStats`, only `sofascoreRatings` leagues): mean of rated appearances replaces FotMob's `rating` (and fills missing matches/minutes). Used by the
+- **Season rating** (`getSquadSeasonStats`, only `sofascoreRatings` leagues): mean of rated appearances replaces FotMob's `rating` (and fills missing matches/minutes); a squad player FotMob has no entry for (Ukraine: only `goals.json` is reachable, so every non-scorer) gets one created. Used by the
   analytics and tour pages. There is no prior-season Sofascore data, so the early-season prior stays FotMob (empty for Ukraine).
 - **Form** (`getLeagueForm`, used by `/api/leagues/[id]/form` and the My Team page): built **entirely from the imported Sofascore matches**
   (`formFromSofascore`): the team's last 5 league matches with score, opponent and the player's minutes / rating / started / goals / assists.

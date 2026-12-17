@@ -5,14 +5,20 @@
  *
  *   node scripts/sofascore/export.ts [--league 441]      # default: every league with a sofascoreTournamentId
  *
+ * NEVER LOSES DATA: the export is the union of the database and the snapshot file already on disk (database wins per
+ * eventId, newest season only — the same rule the app uses). The sync button skips matches it already "knows" from the
+ * bundled snapshot, so a database that only holds the newest matches must not shrink the committed file; a league with
+ * nothing in the database keeps its file untouched (an empty file is written only when none exists yet).
+ *
  * Players who did not get on the pitch (unused substitutes) are left out: the app treats "not in the list" as "did not
  * play", the same as an unused-sub row, and it keeps the files ~⅓ smaller. A league with nothing synced yet gets an empty file
  * (the app imports every snapshot statically). Source: SOURCE_MONGODB_URI, else MONGODB_URI from apps/web/.env.local.
  * Needs Node ≥ 22.18.
  */
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { MongoClient } from 'mongodb';
 import { LEAGUES } from '../../apps/web/src/lib/leagues.ts';
+import { mergeSofascoreMatches, type SofascoreMatch } from '../../apps/web/src/lib/sofascore.ts';
 
 const args = process.argv.slice(2);
 const leagueArg = args.indexOf('--league');
@@ -23,6 +29,14 @@ if (leagues.length === 0) {
   process.exit(1);
 }
 
+/** Matches of the snapshot file already on disk; [] when there is none. A file that exists but cannot be read aborts. */
+function readSnapshot(path: string): SofascoreMatch[] {
+  if (!existsSync(path)) return [];
+  const parsed = JSON.parse(readFileSync(path, 'utf8')) as { matches?: SofascoreMatch[] };
+  if (!Array.isArray(parsed.matches)) throw new Error(`${path}: no "matches" array — refusing to overwrite it`);
+  return parsed.matches;
+}
+
 if (!process.env.SOURCE_MONGODB_URI) {
   process.loadEnvFile(new URL('../../apps/web/.env.local', import.meta.url).pathname);
   process.env.SOURCE_MONGODB_URI = process.env.MONGODB_URI;
@@ -31,12 +45,25 @@ const client = await new MongoClient(process.env.SOURCE_MONGODB_URI as string).c
 try {
   const col = client.db('mantra-football').collection('sofascore_matches');
   for (const league of leagues) {
-    const docs = await col.find({ leagueId: league.id }, { projection: { _id: 0, importedAt: 0 } }).toArray();
-    docs.sort((a, b) => a.startTimestamp - b.startTimestamp);
-    for (const d of docs) d.players = d.players.filter((p: { minutes: number | null }) => (p.minutes ?? 0) > 0);
     const out = new URL(`../../apps/web/src/data/sofascore-${league.id}.json`, import.meta.url).pathname;
-    writeFileSync(out, JSON.stringify({ leagueId: league.id, exportedAt: new Date().toISOString(), matches: docs }) + '\n');
-    console.log(`${league.name} (${league.id}): ${docs.length} matches${docs.length ? '' : ' — nothing synced yet, wrote an empty snapshot'}`);
+    const existing = readSnapshot(out);
+    const fromDb = (await col.find({ leagueId: league.id }, { projection: { _id: 0, importedAt: 0 } }).toArray()) as unknown as SofascoreMatch[];
+    for (const d of fromDb) d.players = d.players.filter((p) => (p.minutes ?? 0) > 0);
+
+    if (fromDb.length === 0 && existsSync(out)) {
+      console.log(`${league.name} (${league.id}): nothing in the database — kept the existing file (${existing.length} matches) untouched`);
+      continue;
+    }
+    const merged = mergeSofascoreMatches(fromDb, existing).sort((a, b) => a.startTimestamp - b.startTimestamp);
+    const known = new Set(existing.map((m) => m.eventId));
+    const added = merged.filter((m) => !known.has(m.eventId)).length;
+    writeFileSync(out, JSON.stringify({ leagueId: league.id, exportedAt: new Date().toISOString(), matches: merged }) + '\n');
+    const dropped = existing.length + added - merged.length;
+    console.log(
+      `${league.name} (${league.id}): ${merged.length} matches (${existing.length} in the file, ${fromDb.length} in the database, ${added} new)` +
+      (merged.length === 0 ? ' — nothing synced yet, wrote an empty snapshot' : '') +
+      (dropped > 0 ? ` — NOTE: ${dropped} matches of an older season were dropped (a newer season is present)` : ''),
+    );
   }
 } finally {
   await client.close();
